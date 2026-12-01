@@ -34,6 +34,9 @@ body {
   color: var(--foreground);
 }
 
+/* in-app:… — сайт утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн үед: <html data-in-app> (lib/in-app.ts) */
+@custom-variant in-app (&:where([data-in-app], [data-in-app] *));
+
 /* ---------- Монгол бичгийн (MGL) горим: <html data-script="mgl"> ---------- */
 
 /* mgl:… — зөвхөн MGL горимд хэрэглэгдэх Tailwind class */

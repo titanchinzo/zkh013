@@ -5,6 +5,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { MGL_FONT_URL } from "@/lib/mgl/shared";
 import { getScript } from "@/lib/mgl/server";
+import { IN_APP_SCRIPT } from "@/lib/in-app";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -47,6 +48,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <ClerkProvider>
       <html
+        // data-in-app-ийг доорх скрипт hydration-аас өмнө тавина (утсан дээрх аппын «Сайт» хэсэг)
+        suppressHydrationWarning
         lang={script === "mgl" ? "mn-Mong" : "mn"}
         data-script={script}
         // Chrome "mn-Mong"-г танихгүй (хэлийг "und" гэж үздэг) тул MGL хуудсыг орчуулахыг санал болгож,
@@ -59,6 +62,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               эрт барьж хадгална — /download, /app руу шилжихэд нэг товшилтоор суулгана (components/app/install.tsx) */}
           <Script id="install-capture" strategy="beforeInteractive">
             {"addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__installEvent=e});"}
+          </Script>
+          {/* Утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн бол Ахмад, Апп татах, Админыг нууна (lib/in-app.ts) */}
+          <Script id="in-app" strategy="beforeInteractive">
+            {IN_APP_SCRIPT}
           </Script>
           {/* MGL горимд: монгол бичгийн фонтыг (globals.css) урьдчилан татна, Chrome-ийн орчуулах саналыг хаана —
               React эдгээрийг <head> руу зөөнө */}

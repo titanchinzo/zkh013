@@ -10,6 +10,7 @@ import logo from "@/public/logo.png";
 import { ScriptToggle } from "@/components/script-toggle";
 import { mglDigits } from "@/lib/mgl/shared";
 import { cn } from "@/lib/utils";
+import { HIDDEN_IN_APP } from "@/lib/in-app";
 
 type NavLink = { href: string; label: string };
 
@@ -43,7 +44,7 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
         </div>
         <ul className="flex flex-1 flex-col items-center gap-1 overflow-y-auto border-t border-border py-4">
           {links.map((link) => (
-            <li key={link.href}>
+            <li key={link.href} className={HIDDEN_IN_APP.includes(link.href) ? "in-app:hidden" : undefined}>
               <Link
                 href={link.href}
                 className={cn(
@@ -59,7 +60,7 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
             </li>
           ))}
           {showAdmin && (
-            <li className="mt-2 flex flex-col items-center gap-3">
+            <li className="mt-2 flex flex-col items-center gap-3 in-app:hidden">
               <Link
                 href="/admin"
                 className="mgl-v rounded-md bg-primary px-3 py-3 text-sm text-primary-foreground hover:bg-primary/90"
@@ -99,7 +100,7 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
           <div className="border-t border-border bg-background shadow-xl shadow-black/50">
             <ul className="flex flex-row flex-wrap gap-2 px-4 py-4">
               {links.map((link) => (
-                <li key={link.href}>
+                <li key={link.href} className={HIDDEN_IN_APP.includes(link.href) ? "in-app:hidden" : undefined}>
                   <Link
                     href={link.href}
                     onClick={() => setOpen(false)}
@@ -115,7 +116,7 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
                 </li>
               ))}
               {showAdmin && (
-                <li className="flex flex-col items-center gap-3">
+                <li className="flex flex-col items-center gap-3 in-app:hidden">
                   <Link
                     href="/admin"
                     onClick={() => setOpen(false)}

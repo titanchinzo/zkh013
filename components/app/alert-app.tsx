@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { House, MessageCircle, Newspaper, Phone } from "lucide-react";
+import { Globe, House, MessageCircle, Phone } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { RankSelect } from "@/components/hr/rank-select";
 import {
@@ -23,6 +23,8 @@ import { InstallSteps, useInstall } from "@/components/app/install";
 import { Avatar } from "@/components/app/avatar";
 import { ChatList, Conversation } from "@/components/app/chat";
 import { NewsDetail, NewsList, NewsWrite } from "@/components/app/news";
+import { SiteFrame } from "@/components/app/site-frame";
+import { isNewsRole, type Role } from "@/lib/roles";
 import { Directory } from "@/components/app/directory";
 import { DeviceRequests } from "@/components/app/device-requests";
 import { AlertManager, DutyManager, HrTools, MANAGE_VIEWS, ReadinessManager, type ManageView } from "@/components/app/manage";
@@ -79,7 +81,7 @@ type Feed = {
   nextDuty: string | null;
   weeks: { start: string; days: { date: string; people: { name: string; me: boolean }[] }[] }[];
   // «Мэдээ»-ний тэмдэг: хянагчид хяналт хүлээж буй мэдээ, бусдад хамгийн сүүлийн мэдээний огноо
-  news?: { pending: number; latestAt: string | null };
+  news?: { pending: number; latestAt: string | null; role?: Role };
   // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
   requests?: number;
 };
@@ -92,8 +94,8 @@ function urlBase64ToUint8Array(base64: string) {
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 }
 
-// «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Мэдээ» — сайтын мэдээ, хянах, бичих (?tab=news, ?news=<id>,
-// ?write=new|<id>); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
+// «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
+// мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
 // хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready)
 type Tab = "home" | "news" | "chat" | "phones";
 const TITLES: Record<Tab, string> = { home: "Зарлан мэдээлэх", news: "Мэдээ", chat: "Чат", phones: "Утасны жагсаалт" };
@@ -104,6 +106,8 @@ export function AlertApp() {
   const chatWith = params.get("chat");
   const newsId = params.get("news");
   const write = params.get("write");
+  // «Мэдээ удирдах» жагсаалт (хянах, бичих) — үгүй бол «Сайт»
+  const newsList = params.get("list") === "1";
   const manageParam = params.get("manage");
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
   const tab: Tab =
@@ -222,7 +226,16 @@ export function AlertApp() {
           />
         </>
       ) : approved ? (
-        <ApprovedView tab={tab} chatWith={chatWith} newsId={newsId} write={write} manage={manage} ring={ring} apk={apk} />
+        <ApprovedView
+          tab={tab}
+          chatWith={chatWith}
+          newsId={newsId}
+          write={write}
+          newsList={newsList}
+          manage={manage}
+          ring={ring}
+          apk={apk}
+        />
       ) : info.device?.status === "pending" ? (
         <Card>
           <p className="font-semibold text-foreground">Хүсэлт илгээгдсэн</p>
@@ -559,6 +572,7 @@ function ApprovedView({
   chatWith,
   newsId,
   write,
+  newsList,
   manage,
   ring,
   apk,
@@ -567,6 +581,7 @@ function ApprovedView({
   chatWith: string | null;
   newsId: string | null;
   write: string | null;
+  newsList: boolean;
   manage: ManageView | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
@@ -660,7 +675,10 @@ function ApprovedView({
     } else window.history.replaceState(null, "", "/app?tab=chat");
   }, []);
   const switchTab = (next: Tab) => {
-    if (next !== tab) window.history.replaceState(null, "", next === "home" ? "/app" : `/app?tab=${next}`);
+    // «Мэдээ удирдах»-аас «Сайт» руу буцна
+    if (next !== tab || (next === "news" && newsList)) {
+      window.history.replaceState(null, "", next === "home" ? "/app" : `/app?tab=${next}`);
+    }
   };
 
   // Мэдээ: дэлгэрэнгүй, бичих цонх — чат шиг «Буцах» нь өмнөх хуудас руу
@@ -672,11 +690,17 @@ function ApprovedView({
     pushed.current = true;
     window.history.pushState(null, "", `/app?write=${id ? encodeURIComponent(id) : "new"}`);
   }, []);
+  // Мэдээ хянагч, нийтлэгч — мэдээ хаахад «Мэдээ удирдах» жагсаалт руу, бусад нь «Сайт» руу
+  const newsRole = isNewsRole(feed?.news?.role ?? null);
   const closeNews = useCallback(() => {
     if (pushed.current) {
       pushed.current = false;
       window.history.back();
-    } else window.history.replaceState(null, "", "/app?tab=news");
+    } else window.history.replaceState(null, "", newsRole ? "/app?tab=news&list=1" : "/app?tab=news");
+  }, [newsRole]);
+  const openNewsList = useCallback(() => {
+    pushed.current = true;
+    window.history.pushState(null, "", "/app?tab=news&list=1");
   }, []);
   const newsChanged = useCallback(
     (message: string) => {
@@ -685,7 +709,7 @@ function ApprovedView({
       load();
       // Хянасан, бичсэний дараа жагсаалт руу буцна
       pushed.current = false;
-      window.history.replaceState(null, "", "/app?tab=news");
+      window.history.replaceState(null, "", "/app?tab=news&list=1");
     },
     [load]
   );
@@ -711,6 +735,10 @@ function ApprovedView({
     count: feed?.news?.pending ?? 0,
     dot: newsSeen !== null && latestNews !== null && latestNews > newsSeen,
   };
+  // «Сайт»: анх нээхэд л ачаална, дараа нь бусад хэсэгт шилжихэд нуугдаж үлдэнэ (уншиж байсан хуудас хэвээр)
+  const siteShown = tab === "news" && !newsList && !newsId && !write;
+  const [siteOpened, setSiteOpened] = useState(siteShown);
+  if (siteShown && !siteOpened) setSiteOpened(true);
 
   // Хүний нөөцийн хэрэгсэл (манаа томилох, зарлан мэдээлэх) — буцахад нүүр хуудсыг шинэчилнэ (хуваарь, мэдээлэл)
   const openManage = useCallback((view: ManageView) => {
@@ -751,8 +779,16 @@ function ApprovedView({
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
         {feed ? <HomeView feed={feed} apk={apk} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
       </div>
-      {tab === "news" && (
+      {tab === "news" && newsList && (
         <NewsList version={newsVersion} notice={newsNotice} onOpen={openNews} onWrite={() => openWrite(null)} />
+      )}
+      {siteOpened && (
+        <SiteFrame
+          shown={siteShown}
+          manage={newsRole}
+          pending={feed?.news?.pending ?? 0}
+          onManage={openNewsList}
+        />
       )}
       {newsId && <NewsDetail key={newsId} id={newsId} onBack={closeNews} onEdit={openWrite} onChanged={newsChanged} />}
       {write && <NewsWrite key={write} id={write === "new" ? null : write} onBack={closeNews} onDone={newsChanged} />}
@@ -770,7 +806,7 @@ function ApprovedView({
 const badgeClass =
   "absolute -right-3 -top-1.5 h-4 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white";
 
-/** Доод цэс: Нүүр (утасны хүсэлтийн тоо) / Мэдээ (хянах мэдээний тоо, шинэ мэдээ) / Чат (уншаагүй зурвасын тоо) / Утас */
+/** Доод цэс: Нүүр (утасны хүсэлтийн тоо) / Сайт (хянах мэдээний тоо, шинэ мэдээ) / Чат (уншаагүй зурвасын тоо) / Утас */
 function BottomNav({
   tab,
   unread,
@@ -785,14 +821,15 @@ function BottomNav({
   onTab: (tab: Tab) => void;
 }) {
   const item = (t: Tab) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${tab === t ? "text-primary" : "text-muted-foreground"}`;
+    `flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold ${tab === t ? "text-primary" : "text-muted-foreground"}`;
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Аппын цэс"
     >
-      <div className="mx-auto flex max-w-md">
+      {/* h-14 — «Сайт»-ын iframe яг үүний дээр хүртэл (components/app/site-frame.tsx) */}
+      <div className="mx-auto flex h-14 max-w-md">
         <button onClick={() => onTab("home")} className={item("home")} aria-current={tab === "home" ? "page" : undefined}>
           <span className="relative">
             <House className="size-5" aria-hidden />
@@ -806,7 +843,7 @@ function BottomNav({
         </button>
         <button onClick={() => onTab("news")} className={item("news")} aria-current={tab === "news" ? "page" : undefined}>
           <span className="relative">
-            <Newspaper className="size-5" aria-hidden />
+            <Globe className="size-5" aria-hidden />
             {news.count > 0 ? (
               <span className={badgeClass} aria-label={`${news.count} хянах мэдээ`}>
                 {news.count > 99 ? "99+" : news.count}
@@ -815,7 +852,7 @@ function BottomNav({
               news.dot && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-red-500" aria-label="Шинэ мэдээ" />
             )}
           </span>
-          Мэдээ
+          Сайт
         </button>
         <button onClick={() => onTab("chat")} className={item("chat")} aria-current={tab === "chat" ? "page" : undefined}>
           <span className="relative">

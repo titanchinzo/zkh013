@@ -8,6 +8,10 @@ import { CONTACT } from "@/lib/contact";
 import { getTranslator, type Translate } from "@/lib/mgl/server";
 import { mglDigits } from "@/lib/mgl/shared";
 import { SITE_NAME } from "@/lib/site";
+import { HIDDEN_IN_APP } from "@/lib/in-app";
+
+/** Утсан дээрх аппын «Сайт» хэсэгт нуух холбоос (Апп татах) */
+const inApp = (href: string) => (HIDDEN_IN_APP.includes(href) ? " in-app:hidden" : "");
 
 const FOOTER_LINKS = [
   { href: "/#about", label: "Тухай" },
@@ -37,7 +41,7 @@ export async function Footer() {
             <h3 className="text-foreground font-bold mb-4">Холбоосууд</h3>
             <ul className="space-y-2">
               {FOOTER_LINKS.map((link) => (
-                <li key={link.href}>
+                <li key={link.href} className={inApp(link.href).trim() || undefined}>
                   <Link href={link.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">
                     {link.label}
                   </Link>
@@ -118,7 +122,7 @@ function MglFooter({ t }: { t: Translate }) {
           <div className={group}>
             <h3 className={heading}>{t("Холбоосууд")}</h3>
             {FOOTER_LINKS.map((link) => (
-              <Link key={link.href} href={link.href} className={item}>
+              <Link key={link.href} href={link.href} className={item + inApp(link.href)}>
                 {t(link.label)}
               </Link>
             ))}

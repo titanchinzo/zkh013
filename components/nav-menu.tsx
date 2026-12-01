@@ -7,6 +7,7 @@ import { UserButton } from "@clerk/nextjs";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScriptToggle } from "@/components/script-toggle";
+import { HIDDEN_IN_APP } from "@/lib/in-app";
 
 type NavLink = { href: string; label: string };
 
@@ -27,7 +28,8 @@ export function NavMenu({ links, showAdmin }: { links: NavLink[]; showAdmin: boo
             href={link.href}
             className={cn(
               "px-3 py-2 text-sm font-medium transition-colors hover:text-primary",
-              isActive(link.href) ? "text-primary" : "text-muted-foreground"
+              isActive(link.href) ? "text-primary" : "text-muted-foreground",
+              HIDDEN_IN_APP.includes(link.href) && "in-app:hidden"
             )}
           >
             {link.label}
@@ -37,11 +39,11 @@ export function NavMenu({ links, showAdmin }: { links: NavLink[]; showAdmin: boo
           <>
             <Link
               href="/admin"
-              className="ml-2 px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground rounded-md transition-all"
+              className="ml-2 px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground rounded-md transition-all in-app:hidden"
             >
               Админ
             </Link>
-            <div className="ml-2">
+            <div className="ml-2 in-app:hidden">
               <UserButton />
             </div>
           </>
@@ -74,14 +76,15 @@ export function NavMenu({ links, showAdmin }: { links: NavLink[]; showAdmin: boo
                 onClick={() => setOpen(false)}
                 className={cn(
                   "border-b border-border/60 py-3 text-base font-medium last:border-0",
-                  isActive(link.href) ? "text-primary" : "text-foreground"
+                  isActive(link.href) ? "text-primary" : "text-foreground",
+                  HIDDEN_IN_APP.includes(link.href) && "in-app:hidden"
                 )}
               >
                 {link.label}
               </Link>
             ))}
             {showAdmin && (
-              <div className="flex items-center justify-between py-3">
+              <div className="flex items-center justify-between py-3 in-app:hidden">
                 <Link href="/admin" onClick={() => setOpen(false)} className="text-base font-medium text-primary">
                   Админ
                 </Link>
