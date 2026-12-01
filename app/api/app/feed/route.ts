@@ -4,6 +4,7 @@ import Alert from "@/lib/models/Alert";
 import { visibleNow } from "@/lib/alerts";
 import { userRole } from "@/lib/actor";
 import News from "@/lib/models/News";
+import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { canReview, isHrRole } from "@/lib/roles";
 import Device from "@/lib/models/Device";
 
@@ -29,7 +30,10 @@ export async function GET() {
   const device = await getApprovedDevice();
   if (!device) return NextResponse.json({ error: "Энэ утсыг хүний нөөц зөвшөөрөөгүй байна" }, { status: 403 });
 
-  const news = await newsBadge(device.userId);
+  const [news, training] = await Promise.all([
+    newsBadge(device.userId),
+    TrainingMaterial.findOne().sort({ createdAt: -1 }).select("createdAt").lean<{ createdAt: Date }>(),
+  ]);
   const today = todayUb();
   const start = weekStart(today);
   const days = Array.from({ length: WEEK_DAYS * 2 }, (_, i) => addDays(start, i));
@@ -98,6 +102,8 @@ export async function GET() {
       : null,
     // «Мэдээ» хэсгийн тэмдэг: хянагчид хяналт хүлээж буй мэдээний тоо, бусдад шинэ мэдээ нэмэгдсэн эсэх
     news,
+    // «Сургалт» хэсгийн тэмдэг: шинэ сургалтын материал нэмэгдсэн эсэх
+    training: { latestAt: training?.createdAt ?? null },
     // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
     ...(isHrRole(news.role) ? { requests: await Device.countDocuments({ status: "pending" }) } : {}),
     nextDuty: next?.date ?? null,

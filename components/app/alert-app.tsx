@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Globe, House, MessageCircle, Phone } from "lucide-react";
+import { Globe, GraduationCap, House, MessageCircle, Phone } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { RankSelect } from "@/components/hr/rank-select";
 import {
@@ -24,6 +24,7 @@ import { Avatar } from "@/components/app/avatar";
 import { ChatList, Conversation } from "@/components/app/chat";
 import { NewsDetail, NewsList, NewsWrite } from "@/components/app/news";
 import { SiteFrame } from "@/components/app/site-frame";
+import { TrainingList } from "@/components/app/training";
 import { isNewsRole, type Role } from "@/lib/roles";
 import { Directory } from "@/components/app/directory";
 import { DeviceRequests } from "@/components/app/device-requests";
@@ -82,6 +83,8 @@ type Feed = {
   weeks: { start: string; days: { date: string; people: { name: string; me: boolean }[] }[] }[];
   // «Мэдээ»-ний тэмдэг: хянагчид хяналт хүлээж буй мэдээ, бусдад хамгийн сүүлийн мэдээний огноо
   news?: { pending: number; latestAt: string | null; role?: Role };
+  // «Сургалт»-ын тэмдэг: хамгийн сүүлд нэмсэн сургалтын материалын огноо
+  training?: { latestAt: string | null };
   // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
   requests?: number;
 };
@@ -95,10 +98,16 @@ function urlBase64ToUint8Array(base64: string) {
 }
 
 // «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
-// мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
+// мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Сургалт» — сургалтын материал (?tab=training); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
 // хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready)
-type Tab = "home" | "news" | "chat" | "phones";
-const TITLES: Record<Tab, string> = { home: "Зарлан мэдээлэх", news: "Мэдээ", chat: "Чат", phones: "Утасны жагсаалт" };
+type Tab = "home" | "news" | "training" | "chat" | "phones";
+const TITLES: Record<Tab, string> = {
+  home: "Зарлан мэдээлэх",
+  news: "Мэдээ",
+  training: "Сургалтын материал",
+  chat: "Чат",
+  phones: "Утасны жагсаалт",
+};
 
 export function AlertApp() {
   const [info, setInfo] = useState<DeviceInfo | null>(null);
@@ -117,7 +126,9 @@ export function AlertApp() {
         ? "news"
         : params.get("tab") === "phones"
           ? "phones"
-          : "home";
+          : params.get("tab") === "training"
+            ? "training"
+            : "home";
   const approved = info?.device?.status === "approved";
   // Апп нээх бүрд (энэ хуудас ачаалагдах, апп далд орж буцах бүрд) утасны түгжээгээр баталгаажуулна
   const [unlocked, setUnlocked] = useState(false);
@@ -566,6 +577,32 @@ function RegistrarSection() {
 type AppBadge = Navigator & { setAppBadge?: (count?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
 
 const NEWS_SEEN_KEY = "zkh013-news-seen";
+const TRAINING_SEEN_KEY = "zkh013-training-seen";
+
+/**
+ * Шинэ зүйлийн улаан цэг (доод цэс): энэ утсан дээр хамгийн сүүлд үзсэн огноо (localStorage). Тухайн хэсгийг нээхэд
+ * хамгийн шинэ нь үзэгдсэн гэж тэмдэглэнэ. Анх удаа (тэмдэглэлгүй) бол байгаа бүхэн шинэ.
+ */
+function useNewMark(key: string, latest: string | null, open: boolean) {
+  const [seen, setSeen] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read the per-phone "seen" marker once
+      setSeen(localStorage.getItem(key) ?? "");
+    } catch {
+      setSeen("");
+    }
+  }, [key]);
+  useEffect(() => {
+    if (!open || !latest || seen === null || latest === seen) return;
+    try {
+      localStorage.setItem(key, latest);
+    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the section is open, so the newest item is seen
+    setSeen(latest);
+  }, [key, open, latest, seen]);
+  return seen !== null && latest !== null && latest > seen;
+}
 
 function ApprovedView({
   tab,
@@ -595,8 +632,6 @@ function ApprovedView({
   // Мэдээ бичсэн, хянасны дараа жагсаалтыг шинэчилнэ
   const [newsVersion, setNewsVersion] = useState(0);
   const [newsNotice, setNewsNotice] = useState("");
-  // «Мэдээ»-г сүүлд нээхэд байсан хамгийн шинэ мэдээний огноо (null — хараахан уншаагүй)
-  const [newsSeen, setNewsSeen] = useState<string | null>(null);
   // Чатыг апп дотроос нээсэн бол «Буцах» нь өмнөх хуудас руу (history.back) — мэдэгдлээр шууд нээсэн бол жагсаалт руу
   const pushed = useRef(false);
 
@@ -714,27 +749,11 @@ function ApprovedView({
     [load]
   );
 
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- read the per-phone "seen" marker once
-      setNewsSeen(localStorage.getItem(NEWS_SEEN_KEY) ?? "");
-    } catch {
-      setNewsSeen("");
-    }
-  }, []);
-  const latestNews = feed?.news?.latestAt ?? null;
-  useEffect(() => {
-    if (tab !== "news" || !latestNews || newsSeen === null || latestNews === newsSeen) return;
-    try {
-      localStorage.setItem(NEWS_SEEN_KEY, latestNews);
-    } catch {}
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the news tab is open, so the newest item is seen
-    setNewsSeen(latestNews);
-  }, [tab, latestNews, newsSeen]);
   const newsBadge = {
     count: feed?.news?.pending ?? 0,
-    dot: newsSeen !== null && latestNews !== null && latestNews > newsSeen,
+    dot: useNewMark(NEWS_SEEN_KEY, feed?.news?.latestAt ?? null, tab === "news"),
   };
+  const newTraining = useNewMark(TRAINING_SEEN_KEY, feed?.training?.latestAt ?? null, tab === "training");
   // «Сайт»: анх нээхэд л ачаална, дараа нь бусад хэсэгт шилжихэд нуугдаж үлдэнэ (уншиж байсан хуудас хэвээр)
   const siteShown = tab === "news" && !newsList && !newsId && !write;
   const [siteOpened, setSiteOpened] = useState(siteShown);
@@ -794,11 +813,19 @@ function ApprovedView({
       {write && <NewsWrite key={write} id={write === "new" ? null : write} onBack={closeNews} onDone={newsChanged} />}
       {tab === "chat" && !chatWith && <ChatList onOpen={openChat} onUnread={setUnread} pushEnabled={feed?.pushEnabled ?? true} />}
       {tab === "phones" && <Directory />}
+      {tab === "training" && <TrainingList />}
       {chatWith && <Conversation key={chatWith} userId={chatWith} onBack={closeChat} />}
       {isHr && manage === "duty" && <DutyManager onBack={closeManage} />}
       {isHr && manage === "alerts" && <AlertManager onBack={closeManage} />}
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
-      {!chatWith && !newsId && !write && !(isHr && manage) && <BottomNav tab={tab} unread={unread} news={newsBadge} requests={requests ?? feed?.requests ?? 0} onTab={switchTab} />}
+      {!chatWith && !newsId && !write && !(isHr && manage) && <BottomNav
+          tab={tab}
+          unread={unread}
+          news={newsBadge}
+          training={newTraining}
+          requests={requests ?? feed?.requests ?? 0}
+          onTab={switchTab}
+        />}
     </>
   );
 }
@@ -806,17 +833,23 @@ function ApprovedView({
 const badgeClass =
   "absolute -right-3 -top-1.5 h-4 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white";
 
-/** Доод цэс: Нүүр (утасны хүсэлтийн тоо) / Сайт (хянах мэдээний тоо, шинэ мэдээ) / Чат (уншаагүй зурвасын тоо) / Утас */
+/**
+ * Доод цэс: Нүүр (утасны хүсэлтийн тоо) / Сайт (хянах мэдээний тоо, шинэ мэдээ) / Сургалт (шинэ материал) / Чат
+ * (уншаагүй зурвасын тоо) / Утас
+ */
 function BottomNav({
   tab,
   unread,
   news,
+  training,
   requests,
   onTab,
 }: {
   tab: Tab;
   unread: number;
   news: { count: number; dot: boolean };
+  // Шинэ сургалтын материал нэмэгдсэн
+  training: boolean;
   requests: number;
   onTab: (tab: Tab) => void;
 }) {
@@ -853,6 +886,13 @@ function BottomNav({
             )}
           </span>
           Сайт
+        </button>
+        <button onClick={() => onTab("training")} className={item("training")} aria-current={tab === "training" ? "page" : undefined}>
+          <span className="relative">
+            <GraduationCap className="size-5" aria-hidden />
+            {training && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-red-500" aria-label="Шинэ сургалтын материал" />}
+          </span>
+          Сургалт
         </button>
         <button onClick={() => onTab("chat")} className={item("chat")} aria-current={tab === "chat" ? "page" : undefined}>
           <span className="relative">
