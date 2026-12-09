@@ -18,7 +18,7 @@ const DICTIONARY_FILE = path.join(ROOT, "lib/mgl/dictionary.json");
 const SCAN_DIRS = ["app", "components", "lib"];
 const SKIP_DIRS = ["app/admin", "app/api", "app/sign-in", "app/sign-up"];
 // Эдгээр файлын бүх кирилл бичвэр сайтад харагддаг өгөгдөл тул бүгдийг хөрвүүлнэ
-const DATA_FILES = ["lib/unit-history.ts", "lib/site.ts", "lib/contact.ts"];
+const DATA_FILES = ["lib/unit-history.ts", "lib/site.ts", "lib/contact.ts", "lib/training-categories.ts"];
 
 const KIMO = "https://kimo.mngl.net/pub/convert";
 const BATCH_LINES = 40;

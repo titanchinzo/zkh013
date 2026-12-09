@@ -2,7 +2,8 @@ import Link from "next/link";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { requireAdmin } from "@/lib/admin-guard";
-import { TRAINING_FILE_TYPES, formatFileSize, type TrainingFileExt } from "@/lib/training";
+import { formatFileSize, trainingTypeLabel } from "@/lib/training";
+import { groupByCategory } from "@/lib/training-categories";
 import { DeleteTrainingButton } from "./delete-button";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,8 @@ type Row = {
   _id: unknown;
   title: string;
   description: string;
-  kind: "file" | "link";
+  category?: string;
+  kind: string;
   url: string;
   fileName: string;
   fileExt: string;
@@ -38,56 +40,61 @@ export default async function AdminTrainingPage() {
 
       {items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Материал алга байна. Нэмсэн материал нүүр хуудасны &quot;Сургалтын материал&quot; хэсэгт шууд
-          харагдана.
+          Материал алга байна. Нэмсэн материал нүүр хуудасны &quot;Сургалтын материал&quot; хэсэгт ангиллаараа,
+          утсан дээрх аппын «Сургалт» хэсэгт шууд харагдана.
         </p>
       ) : (
-        <div className="space-y-3">
-          {items.map((item) => {
-            const id = String(item._id);
-            const typeLabel =
-              item.kind === "link"
-                ? "Холбоос"
-                : (TRAINING_FILE_TYPES[item.fileExt as TrainingFileExt]?.label ?? item.fileExt.toUpperCase());
-            return (
-              <div
-                key={id}
-                className="rounded-xl border border-border bg-card p-4 flex items-start justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase mb-1 text-primary">
-                    {typeLabel}
-                    {item.fileSize > 0 && (
-                      <span className="text-muted-foreground normal-case ml-2">
-                        {formatFileSize(item.fileSize)}
-                      </span>
-                    )}
-                  </p>
-                  <h2 className="font-bold text-foreground">{item.title}</h2>
-                  {item.description && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">{item.description}</p>
-                  )}
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-muted-foreground/80 hover:text-primary break-all"
+        <div className="space-y-8">
+          {groupByCategory(items).map((group) => (
+            <section key={group.id || "other"} className="space-y-3">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                {group.label} <span className="font-normal">({group.items.length})</span>
+                {!group.id && <span className="ml-2 font-normal normal-case">— ангилал оноохын тулд «Засах»</span>}
+              </h2>
+              {group.items.map((item) => {
+                const id = String(item._id);
+                const typeLabel = trainingTypeLabel(item);
+                return (
+                  <div
+                    key={id}
+                    className="rounded-xl border border-border bg-card p-4 flex items-start justify-between gap-4"
                   >
-                    {item.kind === "file" ? item.fileName || "Файл нээх" : item.url}
-                  </a>
-                </div>
-                <div className="flex flex-col gap-2 shrink-0">
-                  <Link
-                    href={`/admin/training/${id}/edit`}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-md border border-border text-center text-foreground"
-                  >
-                    Засах
-                  </Link>
-                  <DeleteTrainingButton id={id} />
-                </div>
-              </div>
-            );
-          })}
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase mb-1 text-primary">
+                        {typeLabel}
+                        {item.fileSize > 0 && (
+                          <span className="text-muted-foreground normal-case ml-2">
+                            {formatFileSize(item.fileSize)}
+                          </span>
+                        )}
+                      </p>
+                      <h3 className="font-bold text-foreground">{item.title}</h3>
+                      {item.description && (
+                        <p className="text-sm text-muted-foreground line-clamp-2">{item.description}</p>
+                      )}
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-muted-foreground/80 hover:text-primary break-all"
+                      >
+                        {item.kind === "link" ? item.url : item.fileName || "Файл нээх"}
+                      </a>
+                    </div>
+                    <div className="flex flex-col gap-2 shrink-0">
+                      <Link
+                        href={`/admin/training/${id}/edit`}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-md border border-border text-center text-foreground"
+                      >
+                        Засах
+                      </Link>
+                      <DeleteTrainingButton id={id} />
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
         </div>
       )}
     </div>

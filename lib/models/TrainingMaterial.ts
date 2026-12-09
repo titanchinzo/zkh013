@@ -4,8 +4,10 @@ const TrainingMaterialSchema = new Schema(
   {
     title: { type: String, required: true },
     description: { type: String, default: "" },
-    // "file": Vercel Blob-д upload хийсэн файл, "link": гадны холбоос
-    kind: { type: String, enum: ["file", "link"], required: true },
+    // lib/training-categories.ts-ийн id. Ангилал нэмэхээс өмнө оруулсан материалд хоосон («Бусад»).
+    category: { type: String, default: "" },
+    // "file": оруулсан баримт бичиг, "video": оруулсан бичлэг, "link": гадны холбоос
+    kind: { type: String, enum: ["file", "video", "link"], required: true },
     url: { type: String, required: true },
     fileName: { type: String, default: "" },
     fileExt: { type: String, default: "" },

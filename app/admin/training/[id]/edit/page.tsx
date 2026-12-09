@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { requireAdmin } from "@/lib/admin-guard";
 import { TrainingMaterialForm } from "@/components/training-material-form";
+import type { TrainingKind } from "@/lib/training";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,8 @@ export default async function EditTrainingPage({ params }: { params: Promise<{ i
           _id: id,
           title: item.title,
           description: item.description ?? "",
-          kind: item.kind as "file" | "link",
+          category: item.category ?? "",
+          kind: item.kind as TrainingKind,
           url: item.url,
           fileName: item.fileName ?? "",
           fileExt: item.fileExt ?? "",

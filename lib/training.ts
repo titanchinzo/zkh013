@@ -1,6 +1,7 @@
 // Сургалтын материалын файлын төрлүүд (server болон client аль алинд ашиглана)
 
 import { isHttpUrl, isStoredFileUrl } from "@/lib/images";
+import { isTrainingCategory, type TrainingCategory } from "@/lib/training-categories";
 
 export const TRAINING_FILE_TYPES = {
   pdf: { mime: "application/pdf", label: "PDF" },
@@ -22,9 +23,26 @@ export const TRAINING_FILE_TYPES = {
 } as const;
 
 export type TrainingFileExt = keyof typeof TRAINING_FILE_TYPES;
-export type TrainingKind = "file" | "link";
+// "file": баримт бичгийн файл, "video": бичлэг (сайт дээрээ тоглуулна), "link": гадны холбоос
+export type TrainingKind = "file" | "video" | "link";
 
 export const TRAINING_MAX_MB = 50;
+
+// Сургалтын бичлэг — мэдээний бичлэгтэй ижил формат, хэмжээ (lib/uploads.ts-ийн "training-video")
+export const TRAINING_VIDEO_EXTS = ["mp4", "webm", "mov"] as const;
+export const TRAINING_VIDEO_LABEL = "Бичлэг";
+
+export function isTrainingVideoExt(ext: string) {
+  return (TRAINING_VIDEO_EXTS as readonly string[]).includes(ext);
+}
+
+/** Материалын төрлийн нэр: PDF, Word, …, Бичлэг, Холбоос */
+export function trainingTypeLabel(m: { kind: string; fileExt?: string | null }, linkLabel = "Холбоос") {
+  if (m.kind === "link") return linkLabel;
+  if (m.kind === "video") return TRAINING_VIDEO_LABEL;
+  const ext = m.fileExt ?? "";
+  return TRAINING_FILE_TYPES[ext as TrainingFileExt]?.label ?? ext.toUpperCase();
+}
 
 // Windows дээр Office суулгаагүй үед browser .docx зэргийн MIME төрлийг хоосон өгдөг тул
 // файлын төрлийг өргөтгөлөөр нь тодорхойлно.
@@ -42,6 +60,7 @@ export function formatFileSize(bytes: number) {
 export type TrainingInput = {
   title: string;
   description: string;
+  category: TrainingCategory;
   kind: TrainingKind;
   url: string;
   fileName: string;
@@ -56,19 +75,22 @@ export function parseTrainingInput(body: unknown): { data: TrainingInput } | { e
   const description = typeof b.description === "string" ? b.description.trim() : "";
   const url = typeof b.url === "string" ? b.url.trim() : "";
   const kind = b.kind;
+  const category = b.category;
 
   if (!title) return { error: "Гарчгийг бөглөнө үү" };
-  if (kind !== "file" && kind !== "link") return { error: "Материалын төрөл буруу" };
+  if (!isTrainingCategory(category)) return { error: "Ангиллаа сонгоно уу" };
+  if (kind !== "file" && kind !== "video" && kind !== "link") return { error: "Материалын төрөл буруу" };
 
   if (kind === "link") {
     if (!isHttpUrl(url)) return { error: "Холбоос https://... хэлбэртэй байх ёстой" };
-    return { data: { title, description, kind, url, fileName: "", fileExt: "", fileSize: 0 } };
+    return { data: { title, description, category, kind, url, fileName: "", fileExt: "", fileSize: 0 } };
   }
 
   const fileExt = typeof b.fileExt === "string" ? b.fileExt.toLowerCase() : "";
-  if (!isStoredFileUrl(url)) return { error: "Файлаа дахин оруулна уу" };
-  if (!(fileExt in TRAINING_FILE_TYPES)) return { error: "Энэ төрлийн файл зөвшөөрөгдөхгүй" };
+  if (!isStoredFileUrl(url)) return { error: kind === "video" ? "Бичлэгээ дахин оруулна уу" : "Файлаа дахин оруулна уу" };
+  const allowed = kind === "video" ? isTrainingVideoExt(fileExt) : fileExt in TRAINING_FILE_TYPES;
+  if (!allowed) return { error: "Энэ төрлийн файл зөвшөөрөгдөхгүй" };
   const fileName = typeof b.fileName === "string" ? b.fileName.trim() : "";
   const fileSize = typeof b.fileSize === "number" && b.fileSize > 0 ? b.fileSize : 0;
-  return { data: { title, description, kind, url, fileName, fileExt, fileSize } };
+  return { data: { title, description, category, kind, url, fileName, fileExt, fileSize } };
 }
