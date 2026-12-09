@@ -89,6 +89,17 @@ export async function revokeUnlock(deviceId: unknown) {
 }
 
 /**
+ * getApprovedDevice шиг (зөвшөөрөгдсөн, түгжээ тайлсан утас), гэхдээ юу ч бичихгүй — хуудас (server component)
+ * зурахад cookie өөрчилж болохгүй тул. Апп доторх сайт (iframe) хэрэглэгчийг таних.
+ */
+export async function peekApprovedDevice() {
+  const current = await getCurrentDevice();
+  if (current?.device.status !== "approved") return null;
+  const lock = await lockStateOf(current.device);
+  return lock === "setup" || lock === "locked" ? null : current.device;
+}
+
+/**
  * Хүний нөөц зөвшөөрсөн, түгжээг нь тайлсан утас — апп-ын API-д. Хэрэглэх бүрд сүүлд хандсан цаг, түгжээ
  * тайлсан хугацааг сунгаж, cookie-г сунгана. Түгжээтэй эсвэл тохируулаагүй бол null (API 403).
  */

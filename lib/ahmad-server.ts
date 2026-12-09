@@ -1,6 +1,8 @@
 import "server-only";
 import { currentUser } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
+import { userRole } from "@/lib/actor";
+import { peekApprovedDevice } from "@/lib/device";
 import AhmadPost from "@/lib/models/AhmadPost";
 import Personnel from "@/lib/models/Personnel";
 import { canReview, resolveRole } from "@/lib/roles";
@@ -16,16 +18,31 @@ export type AhmadViewer = {
   canReview: boolean; // хянагч, админ
 };
 
-/** Сайтад нэвтэрсэн хүн (нэвтрээгүй бол null) */
+const personLabel = async (userId: string) => {
+  await connectToDatabase();
+  const person = await Personnel.findOne({ userId }).select("rank name").lean<{ rank: string; name: string }>();
+  return person ? personnelLabel(person) : null;
+};
+
+/**
+ * Сайтад нэвтэрсэн хүн, эсвэл утасны апп (зөвшөөрөгдсөн утас — апп доторх сайтад Clerk-ийн нэвтрэлт байхгүй,
+ * тэгэхгүй бол зүрх дарахад Gmail-ээр нэвтрэхийг шаардана). Аль нь ч биш бол null.
+ */
 export async function ahmadViewer(): Promise<AhmadViewer | null> {
   const user = await currentUser();
-  if (!user) return null;
-  const role = resolveRole(user.publicMetadata as { role?: string }, user.primaryEmailAddress?.emailAddress);
-  await connectToDatabase();
-  const person = await Personnel.findOne({ userId: user.id }).select("rank name").lean<{ rank: string; name: string }>();
-  // И-мэйлийг нийтэд хэзээ ч гаргахгүй
-  const name = person ? personnelLabel(person) : user.fullName?.trim() || "Ахмад";
-  return { userId: user.id, name, canPost: hasAhmadFlag(user.publicMetadata) || role === "admin", canReview: canReview(role) };
+  if (user) {
+    const role = resolveRole(user.publicMetadata as { role?: string }, user.primaryEmailAddress?.emailAddress);
+    // И-мэйлийг нийтэд хэзээ ч гаргахгүй
+    const name = (await personLabel(user.id)) ?? (user.fullName?.trim() || "Ахмад");
+    return { userId: user.id, name, canPost: hasAhmadFlag(user.publicMetadata) || role === "admin", canReview: canReview(role) };
+  }
+  const device = await peekApprovedDevice();
+  if (!device) return null;
+  const { role, name: clerkName, ahmad } = await userRole(device.userId);
+  // userRole-ийн нэр Clerk-д нэр бичээгүй бол и-мэйл байдаг — нийтэд гаргахгүй
+  const fallback = clerkName.trim() && !clerkName.includes("@") && clerkName !== "Тодорхойгүй" ? clerkName.trim() : "Ахмад";
+  const name = (await personLabel(device.userId)) ?? fallback;
+  return { userId: device.userId, name, canPost: ahmad || role === "admin", canReview: canReview(role) };
 }
 
 /** Зөвхөн энэ хэсэгт оруулсан зураг (/uploads/ahmad/… эсвэл Vercel Blob-ийн ahmad/…) */

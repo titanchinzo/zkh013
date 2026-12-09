@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
-import { auth } from "@clerk/nextjs/server";
+import { getActorId } from "@/lib/actor";
 import { connectToDatabase } from "@/lib/mongodb";
 import AhmadPost from "@/lib/models/AhmadPost";
 
-/** Зүрх дарах / болих — сайтад нэвтэрсэн хүн, нийтлэгдсэн пост. body: { hearted: boolean } (хүссэн төлөв) */
+/** Зүрх дарах / болих — сайтад нэвтэрсэн хүн эсвэл утасны апп, нийтлэгдсэн пост. body: { hearted: boolean } (хүссэн төлөв) */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { userId } = await auth();
+  const userId = await getActorId();
   if (!userId) return NextResponse.json({ error: "Зүрх дарахын тулд нэвтэрнэ үү" }, { status: 401 });
   const { id } = await params;
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
