@@ -1,7 +1,7 @@
 // Сургалтын материалын файлын төрлүүд (server болон client аль алинд ашиглана)
 
 import { isHttpUrl, isStoredFileUrl } from "@/lib/images";
-import { isTrainingCategory, type TrainingCategory } from "@/lib/training-categories";
+import { trainingCategoryOf, type TrainingCategory } from "@/lib/training-categories";
 
 export const TRAINING_FILE_TYPES = {
   pdf: { mime: "application/pdf", label: "PDF" },
@@ -75,10 +75,11 @@ export function parseTrainingInput(body: unknown): { data: TrainingInput } | { e
   const description = typeof b.description === "string" ? b.description.trim() : "";
   const url = typeof b.url === "string" ? b.url.trim() : "";
   const kind = b.kind;
-  const category = b.category;
+  // Нэгтгэсэн хуучин ангиллын кодыг шинэ рүү нь
+  const category = trainingCategoryOf(b.category);
 
   if (!title) return { error: "Гарчгийг бөглөнө үү" };
-  if (!isTrainingCategory(category)) return { error: "Ангиллаа сонгоно уу" };
+  if (!category) return { error: "Ангиллаа сонгоно уу" };
   if (kind !== "file" && kind !== "video" && kind !== "link") return { error: "Материалын төрөл буруу" };
 
   if (kind === "link") {

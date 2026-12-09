@@ -4,6 +4,7 @@ import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { requireAdmin } from "@/lib/admin-guard";
 import { TrainingMaterialForm } from "@/components/training-material-form";
 import type { TrainingKind } from "@/lib/training";
+import { trainingCategoryOf } from "@/lib/training-categories";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export default async function EditTrainingPage({ params }: { params: Promise<{ i
           _id: id,
           title: item.title,
           description: item.description ?? "",
-          category: item.category ?? "",
+          // Нэгтгэсэн хуучин ангилал бол шинэ нь сонгогдоно
+          category: trainingCategoryOf(item.category) ?? "",
           kind: item.kind as TrainingKind,
           url: item.url,
           fileName: item.fileName ?? "",

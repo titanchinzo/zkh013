@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
-  ClipboardList,
   Compass,
   Crosshair,
   Download,
@@ -27,7 +26,7 @@ import { formatFileSize, trainingTypeLabel } from "@/lib/training";
 import {
   TRAINING_CATEGORIES,
   TRAINING_OTHER_LABEL,
-  isTrainingCategory,
+  trainingCategoryOf,
   trainingCategoryLabel,
 } from "@/lib/training-categories";
 import { formatDateTime } from "@/lib/hr";
@@ -62,11 +61,10 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   survival: Compass,
   fire: Crosshair,
   regulations: BookOpen,
-  service: ClipboardList,
   [OTHER]: Folder,
 };
 
-const categoryKey = (m: Material) => (isTrainingCategory(m.category) ? m.category : OTHER);
+const categoryKey = (m: Material) => trainingCategoryOf(m.category) ?? OTHER;
 
 function meta(m: Material) {
   const link = m.kind === "link";
