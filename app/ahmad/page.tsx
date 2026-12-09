@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const INTRO = "Ахмад дайчид, ахмад алба хаагчдын түүхэн зураг, дурсамж";
 
 export const metadata: Metadata = {
-  title: "Ахмад",
+  title: "Дурсамж",
   description: `${SITE_NAME} — ${INTRO.toLowerCase()}`,
   alternates: { canonical: "/ahmad" },
 };
@@ -44,7 +44,7 @@ export default async function AhmadPage({ searchParams }: PageProps<"/ahmad">) {
           <div className="container mx-auto px-4 max-w-6xl">
             <MglBand className="mb-10" />
             <header className="mb-10 flex flex-row flex-wrap items-start gap-8">
-              <MglHeading as="h1" eyebrow={t(SITE_NAME)} title={t("АХМАД")} />
+              <MglHeading as="h1" eyebrow={t(SITE_NAME)} title={t("ДУРСАМЖ")} />
               <p className="mgl-v h-64 text-muted-foreground">{t("Ахмад дайчид, ахмад алба хаагчдын түүхэн зураг, дурсамж")}</p>
               {viewer?.canPost && <p className="mgl-v h-64 text-sm text-primary">{t("Пост бичих бол MN горимд шилжинэ үү.")}</p>}
             </header>
@@ -92,7 +92,7 @@ export default async function AhmadPage({ searchParams }: PageProps<"/ahmad">) {
         <div className="container mx-auto px-4 max-w-2xl">
           <header className="mb-8">
             <p className="text-xs sm:text-sm font-semibold tracking-widest text-primary">{SITE_NAME.toUpperCase()}</p>
-            <h1 className="mt-2 text-4xl md:text-5xl font-bold tracking-tight text-foreground">АХМАД</h1>
+            <h1 className="mt-2 text-4xl md:text-5xl font-bold tracking-tight text-foreground">ДУРСАМЖ</h1>
             <div className="mt-4 h-1 w-20 bg-primary" />
             <p className="mt-4 text-muted-foreground">{INTRO}.</p>
           </header>
@@ -101,7 +101,7 @@ export default async function AhmadPage({ searchParams }: PageProps<"/ahmad">) {
             {viewer?.canPost && page === 1 && <AhmadComposer name={viewer.name} />}
             {viewer && !viewer.canPost && page === 1 && (
               <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-                Пост бичих «Ахмад» эрхийг сайтын админ олгоно.
+                Пост бичих «Дурсамж» эрхийг сайтын админ олгоно.
               </p>
             )}
 
@@ -146,7 +146,7 @@ export default async function AhmadPage({ searchParams }: PageProps<"/ahmad">) {
                 <Link href="/sign-in?redirect_url=/ahmad" className="text-primary hover:underline">
                   Нэвтэрч
                 </Link>{" "}
-                зүрх дарна. «Ахмад» эрхтэй бол пост бичнэ.
+                зүрх дарна. «Дурсамж» эрхтэй бол пост бичнэ.
               </p>
             )}
           </div>

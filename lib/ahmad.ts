@@ -1,4 +1,4 @@
-// «Ахмад» — ахмад дайчид, ахмад алба хаагчдын түүхэн зураг, дурсамж (сайтын /ahmad). Админ «Ахмад» эрх олгосон
+// «Дурсамж» — ахмад дайчид, ахмад алба хаагчдын түүхэн зураг, дурсамж (сайтын /ahmad). Админ «Дурсамж» эрх олгосон
 // хүн пост бичиж, хянагч зөвшөөрсний дараа нийтэд гарна; нэвтэрсэн хүн зүрх дарна. Server болон client аль алинд.
 
 export const AHMAD_LIMITS = {
@@ -13,7 +13,7 @@ export const AHMAD_YEAR_MIN = 1921;
 
 export const AHMAD_PER_PAGE = 20;
 
-/** Clerk-ийн publicMetadata-д админы олгосон «Ахмад» эрх */
+/** Clerk-ийн publicMetadata-д админы олгосон «Дурсамж» эрх */
 export function hasAhmadFlag(publicMetadata: unknown): boolean {
   return Boolean(publicMetadata && (publicMetadata as { ahmad?: unknown }).ahmad === true);
 }

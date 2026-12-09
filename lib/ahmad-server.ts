@@ -12,7 +12,7 @@ export type AhmadViewer = {
   userId: string;
   // Нийтэд харагдах нэр: хүний нөөцийн бүртгэлтэй бол цол, нэр; үгүй бол сайтад бүртгүүлсэн нэр
   name: string;
-  canPost: boolean; // «Ахмад» эрхтэй эсвэл админ
+  canPost: boolean; // «Дурсамж» эрхтэй эсвэл админ
   canReview: boolean; // хянагч, админ
 };
 

@@ -13,7 +13,7 @@ type UserRow = {
   inactive: boolean;
   email: string;
   role: Role;
-  // «Ахмад» эрх — сайтын «Ахмад» хэсэгт түүхэн зураг, дурсамж нийтэлнэ (хянагч зөвшөөрнө)
+  // «Дурсамж» эрх — сайтын «Дурсамж» хэсэгт түүхэн зураг, дурсамж нийтэлнэ (хянагч зөвшөөрнө)
   ahmad: boolean;
   banned: boolean;
   lastSignInAt: number | null;
@@ -234,8 +234,8 @@ export default function AdminUsersPage() {
                     <th className="text-left px-4 py-3 text-muted-foreground font-semibold">Нэр</th>
                     <th className="text-left px-4 py-3 text-muted-foreground font-semibold">И-мэйл</th>
                     <th className="text-left px-4 py-3 text-muted-foreground font-semibold">Эрх</th>
-                    <th className="text-left px-4 py-3 text-muted-foreground font-semibold" title="Сайтын «Ахмад» хэсэгт пост бичих эрх">
-                      Ахмад
+                    <th className="text-left px-4 py-3 text-muted-foreground font-semibold" title="Сайтын «Дурсамж» хэсэгт пост бичих эрх">
+                      Дурсамж
                     </th>
                     <th className="text-left px-4 py-3 text-muted-foreground font-semibold">Сүүлд нэвтэрсэн</th>
                     <th />
@@ -273,7 +273,7 @@ export default function AdminUsersPage() {
                           checked={u.ahmad}
                           onChange={(e) => setAhmad(u.id, e.target.checked)}
                           className="size-4 accent-primary"
-                          aria-label={`${u.email} — «Ахмад» эрх`}
+                          aria-label={`${u.email} — «Дурсамж» эрх`}
                         />
                       </td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">

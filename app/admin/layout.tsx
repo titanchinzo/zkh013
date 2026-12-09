@@ -21,8 +21,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           },
         ]
       : []),
-    // «Ахмад» хэсгийн пост хянах — хянагч, админ
-    ...(canReview(role) ? [{ href: "/admin/ahmad", label: "Ахмадын пост" }] : []),
+    // «Дурсамж» хэсгийн пост хянах — хянагч, админ
+    ...(canReview(role) ? [{ href: "/admin/ahmad", label: "Дурсамжийн пост" }] : []),
     // Хүний нөөц — нийтэд биш, зөвхөн админ болон хүний нөөц
     ...(isHrRole(role)
       ? [

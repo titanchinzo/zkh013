@@ -63,7 +63,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <Script id="install-capture" strategy="beforeInteractive">
             {"addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__installEvent=e});"}
           </Script>
-          {/* Утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн бол Ахмад, Апп татах, Админыг нууна (lib/in-app.ts) */}
+          {/* Утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн бол Дурсамж, Апп татах, Админыг нууна (lib/in-app.ts) */}
           <Script id="in-app" strategy="beforeInteractive">
             {IN_APP_SCRIPT}
           </Script>

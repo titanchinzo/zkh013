@@ -11,7 +11,7 @@ const primaryButton = "px-4 h-9 rounded-md bg-primary text-primary-foreground te
 const smallButton = "px-3 h-9 rounded-md border border-border text-sm text-foreground disabled:opacity-50";
 const dangerButton = "px-3 h-9 rounded-md border border-red-400/40 text-sm text-red-400 disabled:opacity-50";
 
-/** Хянагч, админ: «Ахмад» хэсэгт ирсэн постыг зөвшөөрөх, буцаах, устгах */
+/** Хянагч, админ: «Дурсамж» хэсэгт ирсэн постыг зөвшөөрөх, буцаах, устгах */
 export default function AhmadReviewPage() {
   const [data, setData] = useState<{ pending: AhmadPostView[]; published: AhmadPostView[] } | null>(null);
   const [error, setError] = useState("");
@@ -52,11 +52,11 @@ export default function AhmadReviewPage() {
   return (
     <div className="space-y-8 max-w-3xl">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Ахмадын пост</h1>
+        <h1 className="text-2xl font-bold text-foreground">Дурсамжийн пост</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          «Ахмад» эрхтэй хүмүүсийн илгээсэн түүхэн зураг, дурсамж. Зөвшөөрсөн нь сайтын{" "}
+          «Дурсамж» эрхтэй хүмүүсийн илгээсэн түүхэн зураг, дурсамж. Зөвшөөрсөн нь сайтын{" "}
           <Link href="/ahmad" className="text-primary hover:underline">
-            «Ахмад»
+            «Дурсамж»
           </Link>{" "}
           хуудсанд нийтэд гарна. Цэргийн нууцад хамаарах зураг, мэдээлэл байвал буцаана. Эрхийг «Хэрэглэгч, эрх» хуудаснаас
           админ олгоно.

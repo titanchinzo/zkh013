@@ -7,7 +7,7 @@ import { newsReviewerIds } from "@/lib/actor";
 import { pushToDevices } from "@/lib/push";
 import { todayUb } from "@/lib/hr";
 
-// «Ахмад»: GET — хянагчид (хянагдаж буй + сүүлд нийтлэгдсэн), POST — «Ахмад» эрхтэй хүн пост илгээнэ (хянагдана).
+// «Дурсамж»: GET — хянагчид (хянагдаж буй + сүүлд нийтлэгдсэн), POST — «Дурсамж» эрхтэй хүн пост илгээнэ (хянагдана).
 
 export async function GET() {
   const viewer = await ahmadViewer();
@@ -27,7 +27,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const viewer = await ahmadViewer();
   if (!viewer) return NextResponse.json({ error: "Эхлээд нэвтэрнэ үү" }, { status: 401 });
-  if (!viewer.canPost) return NextResponse.json({ error: "Пост бичихэд «Ахмад» эрх хэрэгтэй" }, { status: 403 });
+  if (!viewer.canPost) return NextResponse.json({ error: "Пост бичихэд «Дурсамж» эрх хэрэгтэй" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text.trim() : "";
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
     if (!reviewers.length) return;
     await pushToDevices(
       {
-        title: "Ахмадын шинэ пост хянуулахаар ирлээ",
+        title: "Дурсамжийн шинэ пост хянуулахаар ирлээ",
         body: `${viewer.name}${text ? `: ${text.slice(0, 80)}` : ""}`,
         url: "/admin/ahmad",
         tag: `ahmad-${post._id}`,

@@ -3,7 +3,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { getCurrentRole } from "@/lib/auth-role";
 
 /**
- * Админ: «Ахмад» эрх олгох / хасах. body: { ahmad: boolean } — сайтын «Ахмад» хэсэгт пост бичнэ (хянагч зөвшөөрнө).
+ * Админ: «Дурсамж» эрх олгох / хасах. body: { ahmad: boolean } — сайтын «Дурсамж» хэсэгт пост бичнэ (хянагч зөвшөөрнө).
  * Clerk-ийн publicMetadata-д бусад утгыг (role г.м) хэвээр үлдээж нэмнэ (null бол хасна).
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

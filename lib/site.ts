@@ -17,7 +17,7 @@ export const NAV_LINKS = [
   { href: "/#about", label: "Тухай" },
   { href: "/news", label: "Мэдээ" },
   // Ахмад дайчид, ахмад алба хаагчдын түүхэн зураг, дурсамж
-  { href: "/ahmad", label: "Ахмад" },
+  { href: "/ahmad", label: "Дурсамж" },
   { href: "/#training", label: "Сургалт" },
   { href: "/#contact", label: "Холбоо барих" },
   // Алба хаагчдын «Зарлан мэдээлэх» апп (/download → утсандаа суулгана)

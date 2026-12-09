@@ -1,7 +1,7 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
 import { AHMAD_LIMITS } from "@/lib/ahmad";
 
-// «Ахмад» хэсгийн пост — «Ахмад» эрхтэй хүний түүхэн зураг, дурсамж. Хянагч зөвшөөрсний дараа нийтэд гарна.
+// «Дурсамж» хэсгийн пост — «Дурсамж» эрхтэй хүний түүхэн зураг, дурсамж. Хянагч зөвшөөрсний дараа нийтэд гарна.
 const AhmadPostSchema = new Schema(
   {
     author: { type: String, required: true }, // Clerk userId

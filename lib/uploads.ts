@@ -22,7 +22,7 @@ type UploadRule = {
   types: Record<string, string>; // MIME -> өргөтгөл
   maxMb: number;
   roles: NonNullable<Role>[];
-  // «Ахмад» эрхтэй хүн (эрх нь role биш) ч оруулна
+  // «Дурсамж» эрхтэй хүн (эрх нь role биш) ч оруулна
   ahmad?: boolean;
 };
 
@@ -40,7 +40,7 @@ export const UPLOAD_KINDS: Record<UploadKind, UploadRule> = {
   },
   // Чатын файл — ямар ч төрөл, нийтэд нээгдэхгүй хувийн хавтсанд. Оруулалтыг зөвхөн чатын API эхлүүлнэ (roles хоосон).
   "chat-file": { folder: "chat-files", types: {}, maxMb: 2048, roles: [] },
-  // «Ахмад» хэсгийн түүхэн зураг — «Ахмад» эрхтэй хүн эсвэл админ
+  // «Дурсамж» хэсгийн түүхэн зураг — «Дурсамж» эрхтэй хүн эсвэл админ
   "ahmad-image": { folder: "ahmad", types: NEWS_IMAGE_TYPES, maxMb: NEWS_IMAGE_MAX_MB, roles: ["admin"], ahmad: true },
 };
 

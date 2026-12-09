@@ -12,7 +12,7 @@ import { uploadFile } from "@/lib/upload-client";
 
 type Photo = { key: string; url: string | null; preview: string; progress: number; error?: string };
 
-/** «Ахмад» пост бичих: дурсамж, зураг авсан он, 10 хүртэл зураг. Илгээсний дараа хянагч зөвшөөрнө. */
+/** «Дурсамж» пост бичих: дурсамж, зураг авсан он, 10 хүртэл зураг. Илгээсний дараа хянагч зөвшөөрнө. */
 export function AhmadComposer({ name }: { name: string }) {
   const router = useRouter();
   const [text, setText] = useState("");

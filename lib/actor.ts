@@ -12,7 +12,7 @@ import { hasAhmadFlag } from "@/lib/ahmad";
 // Эрх нь аль алинд Clerk-ийн publicMetadata.role. Апп Clerk-ийн 7 хоногийн нэвтрэлтээс хамаардаггүй тул утасны
 // эзний эрхийг Clerk-ээс серверт уншина (минут тутам шинэчилнэ).
 
-// ahmad — админы олгосон «Ахмад» эрх (сайтын «Ахмад» хэсэгт пост бичнэ)
+// ahmad — админы олгосон «Дурсамж» эрх (сайтын «Дурсамж» хэсэгт пост бичнэ)
 export type Actor = { userId: string; role: Role; name: string; ahmad: boolean; via: "session" | "device" };
 
 type ClerkUser = {

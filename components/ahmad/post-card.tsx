@@ -6,7 +6,7 @@ import { formatShortDate } from "@/lib/news";
 import { mglDate, mglDigits } from "@/lib/mgl/shared";
 import type { Translate } from "@/lib/mgl/server";
 
-// «Ахмад» постын карт — MN (Twitter маягийн) ба MGL (босоо) хувилбар
+// «Дурсамж» постын карт — MN (Twitter маягийн) ба MGL (босоо) хувилбар
 
 type CardProps = {
   post: AhmadPostView;
