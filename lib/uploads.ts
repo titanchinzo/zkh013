@@ -10,7 +10,8 @@ export const NEWS_VIDEO_TYPES: Record<string, string> = {
   "video/webm": "webm",
   "video/quicktime": "mov",
 };
-export const NEWS_VIDEO_MAX_MB = 2048;
+// Бичлэгийн дээд хэмжээ (мэдээ, сургалт) — 6GB. Хэсэгчлэн (4MB) орох тул сүлжээ тасарвал үргэлжилнэ.
+export const NEWS_VIDEO_MAX_MB = 6 * 1024;
 // Нэг мэдээнд оруулах бичлэгийн дээд тоо
 export const NEWS_MAX_VIDEOS = 5;
 export const NEWS_VIDEO_ACCEPT = [...Object.keys(NEWS_VIDEO_TYPES), ".mp4", ".webm", ".mov"].join(",");

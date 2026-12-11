@@ -84,7 +84,7 @@ export function VideoUploadField({ value, onChange, onUploadingChange, wantsPost
     const valid = files.filter((file) => {
       if (!videoTypeOf(file)) problems.push(`${file.name}: Зөвхөн MP4, WEBM, MOV бичлэг оруулна уу`);
       else if (file.size > NEWS_VIDEO_MAX_MB * 1024 * 1024) {
-        problems.push(`${file.name}: Бичлэгийн хэмжээ ${NEWS_VIDEO_MAX_MB}MB-аас ихгүй байх ёстой`);
+        problems.push(`${file.name}: Бичлэгийн хэмжээ ${NEWS_VIDEO_MAX_MB / 1024}GB-аас ихгүй байх ёстой`);
       } else return true;
       return false;
     });

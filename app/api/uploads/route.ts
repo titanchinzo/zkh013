@@ -22,7 +22,8 @@ export async function POST(req: NextRequest) {
   if (!ext) return NextResponse.json({ error: "Энэ төрлийн файл зөвшөөрөгдөхгүй" }, { status: 400 });
   const size = Number(body.size);
   if (!Number.isInteger(size) || size <= 0 || size > rule.maxMb * 1024 * 1024) {
-    return NextResponse.json({ error: `Файлын хэмжээ ${rule.maxMb}MB-аас ихгүй байх ёстой` }, { status: 400 });
+    const limit = rule.maxMb >= 1024 ? `${rule.maxMb / 1024}GB` : `${rule.maxMb}MB`;
+    return NextResponse.json({ error: `Файлын хэмжээ ${limit}-аас ихгүй байх ёстой` }, { status: 400 });
   }
 
   if (!usesLocalStorage()) return NextResponse.json({ mode: "blob" });
