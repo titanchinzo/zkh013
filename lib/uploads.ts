@@ -36,10 +36,10 @@ export const UPLOAD_KINDS: Record<UploadKind, UploadRule> = {
     folder: "training",
     types: Object.fromEntries(Object.entries(TRAINING_FILE_TYPES).map(([ext, { mime }]) => [mime, ext])),
     maxMb: TRAINING_MAX_MB,
-    roles: ["admin"],
+    roles: ["admin", "publisher"],
   },
-  // Сургалтын бичлэг — мэдээний бичлэгтэй ижил формат, хэмжээ
-  "training-video": { folder: "training-videos", types: NEWS_VIDEO_TYPES, maxMb: NEWS_VIDEO_MAX_MB, roles: ["admin"] },
+  // Сургалтын бичлэг — мэдээний бичлэгтэй ижил формат, хэмжээ. Сургалтын файл, бичлэгийг админ, нийтлэгч оруулна.
+  "training-video": { folder: "training-videos", types: NEWS_VIDEO_TYPES, maxMb: NEWS_VIDEO_MAX_MB, roles: ["admin", "publisher"] },
   // Чатын файл — ямар ч төрөл, нийтэд нээгдэхгүй хувийн хавтсанд. Оруулалтыг зөвхөн чатын API эхлүүлнэ (roles хоосон).
   "chat-file": { folder: "chat-files", types: {}, maxMb: 2048, roles: [] },
   // «Дурсамж» хэсгийн түүхэн зураг — «Дурсамж» эрхтэй хүн эсвэл админ

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireTrainingRole } from "@/lib/admin-guard";
 import { formatFileSize, trainingTypeLabel } from "@/lib/training";
 import { groupByCategory } from "@/lib/training-categories";
 import { DeleteTrainingButton } from "./delete-button";
@@ -22,7 +22,7 @@ type Row = {
 };
 
 export default async function AdminTrainingPage() {
-  await requireAdmin();
+  await requireTrainingRole();
   await connectToDatabase();
   const items = (await TrainingMaterial.find().sort({ createdAt: -1 }).lean()) as unknown as Row[];
 

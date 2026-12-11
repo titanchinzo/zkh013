@@ -23,6 +23,11 @@ export function isNewsRole(role: Role) {
   return role === "admin" || role === "moderator" || role === "publisher";
 }
 
+/** Сургалтын материал оруулах, засах, устгах — сургалт бэлтгэлийг хариуцна: админ, нийтлэгч */
+export function canManageTraining(role: Role) {
+  return role === "admin" || role === "publisher";
+}
+
 /** Алба хаагчдын ирц, харуул, манаа, утасны бүртгэл, зарлан мэдээллийг удирдах эрх — нийтэд биш */
 export function isHrRole(role: Role) {
   return role === "admin" || role === "hr";

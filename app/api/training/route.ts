@@ -3,6 +3,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { getCurrentRole } from "@/lib/auth-role";
+import { canManageTraining } from "@/lib/roles";
 import { parseTrainingInput } from "@/lib/training";
 import { warmMgl } from "@/lib/mgl/convert";
 
@@ -16,7 +17,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const user = await currentUser();
   const role = await getCurrentRole();
-  if (!user || role !== "admin") {
+  // Админ, нийтлэгч (сургалт бэлтгэлийг хариуцна)
+  if (!user || !canManageTraining(role)) {
     return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   }
 

@@ -1,8 +1,8 @@
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireTrainingRole } from "@/lib/admin-guard";
 import { TrainingMaterialForm } from "@/components/training-material-form";
 
 export default async function NewTrainingPage() {
-  await requireAdmin();
+  await requireTrainingRole();
 
   return (
     <div className="max-w-2xl space-y-6">

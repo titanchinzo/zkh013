@@ -8,13 +8,14 @@ import Device from "@/lib/models/Device";
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
 import { auth } from "@clerk/nextjs/server";
 import { getCurrentRole } from "@/lib/auth-role";
-import { isHrRole, isNewsRole } from "@/lib/roles";
+import { canManageTraining, isHrRole, isNewsRole } from "@/lib/roles";
 import { todayUb } from "@/lib/hr";
 
 const DESCRIPTIONS = {
   admin: "Танд бүх контент болон хэрэглэгчийн эрхийг удирдах эрх бий.",
   moderator: "Танд шинэ мэдээг хянаж, зөвшөөрөх эрх бий.",
-  publisher: "Танд мэдээ бэлтгэж оруулах эрх бий. Таны мэдээ хянагч зөвшөөрсний дараа сайтад нийтлэгдэнэ.",
+  publisher:
+    "Танд мэдээ бэлтгэж оруулах, сургалтын материалыг хариуцах эрх бий. Таны мэдээ хянагч зөвшөөрсний дараа сайтад нийтлэгдэнэ.",
   hr: "Танд алба хаагчдын ирц, харуул хоногийн манаа, утасны бүртгэл, зарлан мэдээллийг удирдах эрх бий.",
 };
 
@@ -66,7 +67,7 @@ export default async function AdminDashboard() {
     isHrRole(role) ? hrStats() : Promise.resolve([]),
     isAdmin ? ContactMessage.countDocuments({}) : Promise.resolve(null),
     isAdmin ? ContactMessage.countDocuments({ read: false }) : Promise.resolve(0),
-    isAdmin ? TrainingMaterial.countDocuments({}) : Promise.resolve(null),
+    canManageTraining(role) ? TrainingMaterial.countDocuments({}) : Promise.resolve(null),
   ]);
 
   const stats: Stat[] = [

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { getCurrentRole } from "@/lib/auth-role";
+import { canManageTraining } from "@/lib/roles";
 import { isStoredFileUrl } from "@/lib/images";
 import { deleteFile } from "@/lib/storage";
 import { parseTrainingInput } from "@/lib/training";
@@ -38,7 +39,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PUT(req: NextRequest, { params }: Params) {
-  if ((await getCurrentRole()) !== "admin") {
+  if (!canManageTraining(await getCurrentRole())) {
     return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   }
 
@@ -61,7 +62,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  if ((await getCurrentRole()) !== "admin") {
+  if (!canManageTraining(await getCurrentRole())) {
     return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   }
 

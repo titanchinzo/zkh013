@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireTrainingRole } from "@/lib/admin-guard";
 import { TrainingMaterialForm } from "@/components/training-material-form";
 import type { TrainingKind } from "@/lib/training";
 import { trainingCategoryOf } from "@/lib/training-categories";
@@ -9,7 +9,7 @@ import { trainingCategoryOf } from "@/lib/training-categories";
 export const dynamic = "force-dynamic";
 
 export default async function EditTrainingPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await requireTrainingRole();
   const { id } = await params;
 
   await connectToDatabase();
