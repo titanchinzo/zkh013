@@ -21,6 +21,8 @@ const NewsSchema = new Schema(
     authorName: { type: String, required: true },
     reviewedBy: { type: String, default: null },
     reviewedAt: { type: Date, default: null },
+    // Анх нийтлэгдэхэд бүх алба хаагчид мэдэгдсэн цаг — зассаны дараа дахин зөвшөөрөхөд давтан мэдэгдэхгүй
+    announcedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

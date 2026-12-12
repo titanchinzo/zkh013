@@ -254,11 +254,9 @@ async function keepHistoryOn403(): Promise<boolean> {
 export function ChatList({
   onOpen,
   onUnread,
-  pushEnabled,
 }: {
   onOpen: (chatId: string) => void;
   onUnread: (count: number) => void;
-  pushEnabled: boolean;
 }) {
   const [data, setData] = useState<ListData | null>(listCache);
   const [error, setError] = useState("");
@@ -333,12 +331,6 @@ export function ChatList({
           className="h-10 w-full rounded-full border border-border bg-background pl-9 pr-4 text-base text-foreground placeholder:text-muted-foreground"
         />
       </label>
-
-      {!pushEnabled && (
-        <p className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 px-3 py-2 text-xs text-yellow-300">
-          Апп хаалттай үед шинэ зурвасын мэдэгдэл авахын тулд «Нүүр» хэсгээс «Мэдэгдэл асаах» дарна уу.
-        </p>
-      )}
 
       {leaders.length > 0 && (
         <div className="space-y-2">

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Globe, GraduationCap, House, MessageCircle, Phone } from "lucide-react";
+import { BellOff, Globe, GraduationCap, House, MessageCircle, Phone } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { RankSelect } from "@/components/hr/rank-select";
 import {
@@ -118,6 +118,8 @@ export function AlertApp() {
   // «Мэдээ удирдах» жагсаалт (хянах, бичих) — үгүй бол «Сайт»
   const newsList = params.get("list") === "1";
   const manageParam = params.get("manage");
+  // «Сайт»-д нээх хуудас (мэдэгдлээс, жишээ нь «Дурсамж»: /app?tab=news&page=/ahmad)
+  const sitePage = params.get("page");
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
   const tab: Tab =
     chatWith || params.get("tab") === "chat"
@@ -244,6 +246,7 @@ export function AlertApp() {
           write={write}
           newsList={newsList}
           manage={manage}
+          sitePage={sitePage}
           ring={ring}
           apk={apk}
         />
@@ -611,6 +614,7 @@ function ApprovedView({
   write,
   newsList,
   manage,
+  sitePage,
   ring,
   apk,
 }: {
@@ -620,6 +624,7 @@ function ApprovedView({
   write: string | null;
   newsList: boolean;
   manage: ManageView | null;
+  sitePage: string | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
   // Android аппын хувилбар
@@ -754,6 +759,8 @@ function ApprovedView({
     dot: useNewMark(NEWS_SEEN_KEY, feed?.news?.latestAt ?? null, tab === "news"),
   };
   const newTraining = useNewMark(TRAINING_SEEN_KEY, feed?.training?.latestAt ?? null, tab === "training");
+  // Мэдэгдлийн төлөв — дээд талын сануулга, нүүрний тэмдэг хоёулаа үүнийг ашиглана
+  const push = usePush(feed ? feed.pushEnabled : null, load);
   // «Сайт»: анх нээхэд л ачаална, дараа нь бусад хэсэгт шилжихэд нуугдаж үлдэнэ (уншиж байсан хуудас хэвээр)
   const siteShown = tab === "news" && !newsList && !newsId && !write;
   const [siteOpened, setSiteOpened] = useState(siteShown);
@@ -795,8 +802,10 @@ function ApprovedView({
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
+      {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
+      {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
-        {feed ? <HomeView feed={feed} apk={apk} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
+        {feed ? <HomeView feed={feed} push={push} apk={apk} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
       </div>
       {tab === "news" && newsList && (
         <NewsList version={newsVersion} notice={newsNotice} onOpen={openNews} onWrite={() => openWrite(null)} />
@@ -804,6 +813,7 @@ function ApprovedView({
       {siteOpened && (
         <SiteFrame
           shown={siteShown}
+          page={sitePage}
           manage={newsRole}
           pending={feed?.news?.pending ?? 0}
           onManage={openNewsList}
@@ -811,7 +821,7 @@ function ApprovedView({
       )}
       {newsId && <NewsDetail key={newsId} id={newsId} onBack={closeNews} onEdit={openWrite} onChanged={newsChanged} />}
       {write && <NewsWrite key={write} id={write === "new" ? null : write} onBack={closeNews} onDone={newsChanged} />}
-      {tab === "chat" && !chatWith && <ChatList onOpen={openChat} onUnread={setUnread} pushEnabled={feed?.pushEnabled ?? true} />}
+      {tab === "chat" && !chatWith && <ChatList onOpen={openChat} onUnread={setUnread} />}
       {tab === "phones" && <Directory />}
       {tab === "training" && <TrainingList />}
       {chatWith && <Conversation key={chatWith} userId={chatWith} onBack={closeChat} />}
@@ -917,6 +927,7 @@ function BottomNav({
 /** «Нүүр»: утасны хүсэлт (хүний нөөц, админ), миний бүртгэл, дараагийн манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх */
 function HomeView({
   feed,
+  push,
   apk,
   onChange,
   onAck,
@@ -924,6 +935,7 @@ function HomeView({
   onManage,
 }: {
   feed: Feed;
+  push: PushState;
   apk: number | null;
   onChange: () => void;
   onAck: (id: string) => Promise<boolean>;
@@ -940,7 +952,7 @@ function HomeView({
 
       {feed.nextDuty && <NextDuty date={feed.nextDuty} />}
 
-      <PushToggle enabled={feed.pushEnabled} soundTest={!apk} onChange={onChange} />
+      <PushToggle push={push} soundTest={!apk} />
       <AndroidAppSection apk={apk} pushEnabled={feed.pushEnabled} />
       <IphoneBypassSection bypass={feed.bypass ?? null} onChange={onChange} />
 
@@ -1039,32 +1051,49 @@ function DutyWeek({ title, week }: { title: string; week: Feed["weeks"][number] 
 }
 
 /** soundTest — аппын дотоод дохионы дууг турших товч (Android аппд жинхэнэ туршилтын дохио байдаг) */
-function PushToggle({ enabled, soundTest, onChange }: { enabled: boolean; soundTest: boolean; onChange: () => void }) {
-  const [state, setState] = useState<"idle" | "working" | "unsupported" | "denied">("idle");
-  // Сервер «асаалттай» гэж үзсэн ч энэ утас зөвшөөрөл, захиалгаа алдсан (апп-аа сольсон, тохиргоо өөрчилсөн г.м)
-  const [lost, setLost] = useState(false);
+type PushStatus = "checking" | "on" | "off" | "lost" | "denied" | "unsupported";
+
+/**
+ * Энэ утасны мэдэгдлийн төлөв, асаах үйлдэл. off — асаагаагүй; lost — сервер асаалттай гэж үзсэн ч утас зөвшөөрөл,
+ * захиалгаа алдсан (апп-аа сольсон, тохиргоо өөрчилсөн г.м); denied — утасны тохиргоогоор хориглосон.
+ * Утасны тохиргооноос зөвшөөрөөд буцаж ирэхэд (апп дахин харагдахад) дахин шалгана. Апп-д нэг л удаа (ApprovedView) —
+ * дээд талын сануулга, нүүрний тэмдэг нэг төлөвтэй (сануулгаас асаахад нүүрэнд шууд «✓ асаалттай»).
+ */
+function usePush(enabled: boolean | null, onChange: () => void) {
+  const [status, setStatus] = useState<PushStatus>("checking");
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability check after mount
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) setState("unsupported");
-    else if (Notification.permission === "denied") setState("denied");
-    else if (enabled) {
+  const check = useCallback(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) setStatus("unsupported");
+    else if (Notification.permission === "denied") setStatus("denied");
+    // Серверийн төлөв (feed) ирээгүй байна
+    else if (enabled === null) return;
+    else if (!enabled) setStatus("off");
+    else {
       navigator.serviceWorker.ready
         .then((reg) => reg.pushManager.getSubscription())
-        .then((sub) => setLost(!sub || Notification.permission !== "granted"))
-        .catch(() => {});
+        .then((sub) => setStatus(sub && Notification.permission === "granted" ? "on" : "lost"))
+        .catch(() => setStatus("on"));
     }
   }, [enabled]);
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability check after mount
+    check();
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [check]);
+
   async function enable() {
-    setState("working");
+    setWorking(true);
     setError("");
     try {
       const { publicKey } = await (await fetch("/api/app/push")).json();
       if (!publicKey) throw new Error("Сервер дээр мэдэгдэл тохируулаагүй байна");
       if ((await Notification.requestPermission()) !== "granted") {
-        setState("denied");
+        setStatus("denied");
         return;
       }
       const reg = await navigator.serviceWorker.ready;
@@ -1077,16 +1106,61 @@ function PushToggle({ enabled, soundTest, onChange }: { enabled: boolean; soundT
         body: JSON.stringify(sub),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Алдаа гарлаа");
-      setState("idle");
-      setLost(false);
+      setStatus("on");
       onChange();
     } catch (err) {
-      setState("idle");
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
+    } finally {
+      setWorking(false);
     }
   }
 
-  if (state === "unsupported") {
+  return { status, working, error, enable };
+}
+
+/**
+ * Мэдэгдэл асаагаагүй (эсвэл унтарсан, хориглосон) бол апп-ын бүх хэсгийн дээд талд байнга харагдана — асаах хүртэл
+ * хаагдахгүй. Мэдэгдэл унтраалттай утас руу push явуулж чадахгүй тул сануулга апп дотроо л гарна.
+ */
+type PushState = ReturnType<typeof usePush>;
+
+function PushBanner({ push }: { push: PushState }) {
+  const { status, working, error, enable } = push;
+  // Дэмждэггүй хөтөч (суулгаагүй iPhone г.м) — «Эхлээд утсандаа суулгана», нүүрний карт тайлбарлана
+  if (status === "checking" || status === "on" || status === "unsupported") return null;
+  return (
+    <section aria-label="Мэдэгдлийн сануулга" className="space-y-3 rounded-xl border-2 border-amber-400/60 bg-amber-400/10 p-4">
+      <div className="flex items-start gap-3">
+        <BellOff className="mt-0.5 size-5 shrink-0 text-amber-400" aria-hidden />
+        <div className="space-y-1">
+          <p className="font-semibold text-foreground">
+            {status === "lost"
+              ? "Энэ утсан дээр мэдэгдэл унтарсан байна"
+              : status === "denied"
+                ? "Мэдэгдлийг хориглосон байна"
+                : "Мэдэгдэл унтраалттай байна"}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {status === "denied"
+              ? "Утасныхаа тохиргооноос энэ аппын мэдэгдлийг (Notifications) зөвшөөрнө үү. Тэгэхгүй бол зарлан мэдээлэл, шинэ мэдээ, хичээл ирэхэд мэдэхгүй өнгөрнө."
+              : "Зарлан мэдээлэл, шинэ мэдээ, хичээл, чатын зурвас ирэхэд утас тань дуугарч мэдэгдэнэ. Мэдэгдлээ асаана уу."}
+          </p>
+        </div>
+      </div>
+      {error && <p className="text-sm text-red-400">{error}</p>}
+      {status !== "denied" && (
+        <button onClick={enable} disabled={working} className={button}>
+          {working ? "Асааж байна..." : "Мэдэгдэл асаах"}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Нүүр: мэдэгдэл асаалттай бол тэмдэг, дохионы туршилт; асаагаагүй бол дээд талын сануулга (PushBanner) */
+function PushToggle({ push, soundTest }: { push: PushState; soundTest: boolean }) {
+  const { status } = push;
+  if (status === "unsupported") {
     return (
       <Card>
         <p className="text-sm text-muted-foreground">
@@ -1096,30 +1170,12 @@ function PushToggle({ enabled, soundTest, onChange }: { enabled: boolean; soundT
       </Card>
     );
   }
-  if (enabled && !lost && state !== "denied") {
-    return (
-      <div className="space-y-2">
-        <p className="text-sm font-semibold text-primary">✓ Мэдэгдэл асаалттай</p>
-        {soundTest && <AlarmTest />}
-      </div>
-    );
-  }
+  if (status !== "on") return null;
   return (
-    <Card>
-      <p className="text-sm text-muted-foreground">
-        {state === "denied"
-          ? "Мэдэгдлийг хориглосон байна. Утасныхаа тохиргооноос энэ аппын мэдэгдлийг (Notifications) зөвшөөрнө үү."
-          : lost
-            ? "Энэ утсан дээр мэдэгдэл унтарсан байна. Дахин асаана уу."
-            : "Зарлан мэдээлэл, чатын зурвас ирэхэд утас тань дуугарч мэдэгдэнэ."}
-      </p>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      {state !== "denied" && (
-        <button onClick={enable} disabled={state === "working"} className={button}>
-          {state === "working" ? "Асааж байна..." : "Мэдэгдэл асаах"}
-        </button>
-      )}
-    </Card>
+    <div className="space-y-2">
+      <p className="text-sm font-semibold text-primary">✓ Мэдэгдэл асаалттай</p>
+      {soundTest && <AlarmTest />}
+    </div>
   );
 }
 

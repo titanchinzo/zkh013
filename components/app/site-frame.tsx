@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { PenSquare } from "lucide-react";
 import { APP_FRAME_NAME } from "@/lib/in-app";
 
@@ -7,26 +8,56 @@ import { APP_FRAME_NAME } from "@/lib/in-app";
 // нэрээр (window.name) апп дотор байгаагаа мэдэж Апп татах, Админыг нууна (lib/in-app.ts). Нэг удаа нээгдсэн
 // бол өөр хэсэг рүү шилжихэд нуугдаж үлдэнэ — буцаж ороход уншиж байсан хуудас, байрлал нь хэвээр.
 
+// Мэдэгдлээс тодорхой хуудсаар нээх (/app?tab=news&page=/ahmad) — зөвхөн өөрийн сайтын хуудас (өөр сайт апп дотор
+// нээгдэхээс сэргийлнэ: «//evil», «/\\evil» г.м-ийг URL-ээр шалгана)
+function sitePath(page: string | null) {
+  if (typeof window === "undefined" || !page?.startsWith("/")) return null;
+  try {
+    const url = new URL(page, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : null;
+  } catch {
+    return null;
+  }
+}
+
 // Доод цэс: 3.5rem (h-14) + дээд хүрээ 1px + iPhone-ий доод зураас
 const ABOVE_NAV = "calc(3.5rem + 1px + env(safe-area-inset-bottom))";
 
 export function SiteFrame({
   shown,
+  page,
   manage,
   pending,
   onManage,
 }: {
   shown: boolean;
+  // Нээх хуудас (мэдэгдлээс) — нээгээд URL-ээс арилгана, ингэснээр дараагийн мэдэгдэл дахин нээж чадна
+  page: string | null;
   // Мэдээ хянагч, нийтлэгч — «Мэдээ удирдах» (хянах, бичих)
   manage: boolean;
   // Хяналт хүлээж буй мэдээ (хянагчид)
   pending: number;
   onManage: () => void;
 }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  // Анх нээхэд мэдэгдлийн хуудсаас шууд эхэлнэ (нүүрийг ачаалаад дараа нь шилжихгүй)
+  const [src] = useState(() => sitePath(page) ?? "/");
+  const mounting = useRef(true);
+
+  useEffect(() => {
+    const first = mounting.current;
+    mounting.current = false;
+    if (!page) return;
+    const target = sitePath(page);
+    // iframe анхнаасаа энэ хуудсаар нээгдсэн бол дахин ачаалахгүй
+    if (target && !(first && target === src)) frame.current?.contentWindow?.location.assign(target);
+    window.history.replaceState(null, "", "/app?tab=news");
+  }, [page, src]);
+
   return (
     <div className={shown ? "" : "hidden"} data-site-frame>
       <div className="fixed inset-x-0 top-0 z-30 bg-background" style={{ bottom: ABOVE_NAV }}>
-        <iframe name={APP_FRAME_NAME} src="/" title="Ангийн вэб сайт" className="block h-full w-full border-0" />
+        <iframe ref={frame} name={APP_FRAME_NAME} src={src} title="Ангийн вэб сайт" className="block h-full w-full border-0" />
       </div>
       {manage && (
         <button

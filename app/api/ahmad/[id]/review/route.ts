@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import AhmadPost from "@/lib/models/AhmadPost";
 import { ahmadViewer, toView, type PostDoc } from "@/lib/ahmad-server";
 import { warmMgl } from "@/lib/mgl/convert";
+import { announceMemory } from "@/lib/content-notify";
 
 /** Хянагч, админ: body { action: "approve" | "reject" } — зөвшөөрвөл нийтэд гарна, буцаавал зөвхөн бичсэн хүнд харагдана */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   await connectToDatabase();
   const post = await AhmadPost.findById(id);
   if (!post) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
+  // Анх нийтлэгдэж байгаа эсэх (нийтлэлээс авч дахин нийтлэхэд давтан мэдэгдэхгүй)
+  const firstPublish = action === "approve" && !post.publishedAt;
   post.status = action === "approve" ? "published" : "rejected";
   post.reviewedBy = viewer.userId;
   post.reviewedAt = new Date();
@@ -25,5 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Монгол бичгийн хувилбарыг урьдчилан бэлдэнэ
   if (action === "approve") warmMgl([post.text, post.authorName].filter(Boolean));
+  // Бүх алба хаагчийн утсанд (бичсэн, зөвшөөрсөн хүнээс бусад)
+  if (firstPublish) after(() => announceMemory(post, [post.author, viewer.userId]));
   return NextResponse.json({ post: toView(post.toObject() as PostDoc, viewer.userId) });
 }
