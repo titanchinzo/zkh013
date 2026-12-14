@@ -70,6 +70,11 @@ const DeviceSchema = new Schema(
       default: undefined,
     },
     pinReset: { type: Date },
+    // Чатын шифрлэлт (lib/chat-crypto.ts): энэ төхөөрөмжийн RSA-OAEP 3072 нийтийн түлхүүр (SPKI, base64), түүний
+    // товч тэмдэг. Нууц түлхүүр төхөөрөмжөөс гардаггүй.
+    publicKey: { type: String },
+    keyId: { type: String },
+    keyAt: { type: Date },
     // Нэг удаагийн WebAuthn challenge (тохируулах эсвэл тайлах үед)
     lockChallenge: { type: String },
     lockChallengeAt: { type: Date },

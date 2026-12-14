@@ -20,6 +20,10 @@ const ChatFileSchema = new Schema(
     type: { type: String, default: "", maxlength: 120 },
     status: { type: String, enum: ["uploading", "ready", "downloaded"], default: "uploading" },
     downloadedAt: { type: Date },
+    // Шифрлэгдсэн файл: нэр, төрөл нь серверт байхгүй (зурвасын шифрлэгдсэн агуулга дотор), size — шифрлэгдсэн хэмжээ.
+    // devices — татах ёстой төхөөрөмжүүд (зурвасыг тайлж чадах хүлээн авагчийн); бүгд авмагц файл устна.
+    sealed: { type: Boolean },
+    devices: { type: [String], default: undefined },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true }

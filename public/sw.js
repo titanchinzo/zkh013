@@ -4,6 +4,54 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+// --- Шифрлэгдсэн чатын товч (lib/chat-crypto.ts): сервер зурвасын агуулгыг мэдэхгүй тул мэдэгдэлд энэ төхөөрөмжид
+// боосон түлхүүр + шифрлэгдсэн товч ирнэ. Апп IndexedDB-д хадгалсан нууц түлхүүрээр (гаргаж авах боломжгүй) тайлна.
+// Тайлж чадахгүй бол серверийн текст («Шинэ зурвас») хэвээр.
+const fromB64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+
+function deviceKey(userId) {
+  return new Promise((resolve) => {
+    let request;
+    try {
+      request = indexedDB.open("zkh013-keys", 1);
+    } catch {
+      return resolve(null);
+    }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("keys")) request.result.createObjectStore("keys", { keyPath: "slot" });
+    };
+    request.onerror = () => resolve(null);
+    request.onsuccess = () => {
+      try {
+        const get = request.result.transaction("keys").objectStore("keys").get("current");
+        get.onsuccess = () => resolve(get.result && get.result.me === userId ? get.result.privateKey : null);
+        get.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    };
+  });
+}
+
+async function openSecret(secret) {
+  const privateKey = await deviceKey(secret.u);
+  if (!privateKey) return null;
+  const raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, privateKey, fromB64(secret.k));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(secret.iv) }, key, fromB64(secret.d));
+  return `${secret.pre || ""}${new TextDecoder().decode(plain)}`;
+}
+
+/** Товчийг 3 секундэд тайлж чадвал түүнийг, үгүй бол серверийн текстийг */
+function bodyOf(data) {
+  if (!data.secret || !self.crypto?.subtle) return Promise.resolve(data.body || "");
+  const fallback = new Promise((resolve) => setTimeout(() => resolve(null), 3000));
+  return Promise.race([openSecret(data.secret).catch(() => null), fallback]).then((text) => {
+    if (!text) return data.body || "";
+    return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+  });
+}
+
 self.addEventListener("push", (event) => {
   const data = event.data ? event.data.json() : {};
   const chat = data.kind === "chat";
@@ -20,8 +68,8 @@ self.addEventListener("push", (event) => {
       ? [300, 100, 300, 100, 300]
       : [200, 100, 200];
   const tasks = [
-    self.registration.showNotification(data.title || "013 анги", {
-      body: data.body || "",
+    bodyOf(data).then((body) => self.registration.showNotification(data.title || "013 анги", {
+      body,
       icon: (chat && data.icon) || "/app-icon-192.png",
       badge: "/app-icon-192.png",
       tag: data.tag,
@@ -32,7 +80,7 @@ self.addEventListener("push", (event) => {
       ...(silent ? {} : { vibrate }),
       timestamp: Date.now(),
       data: { url: data.url || "/app" },
-    }),
+    })),
   ];
   // Аппын дүрс дээрх уншаагүй зурвасын тоо
   if (chat && typeof data.badge === "number" && self.navigator.setAppBadge) {

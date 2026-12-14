@@ -9,7 +9,7 @@ import { CHAT_LIMITS, CHAT_TTL_DAYS } from "@/lib/chat-shared";
 // Бүлгийн бүх идэвхтэй, апптай гишүүн уншмагц серверээс устна.
 // Олон төхөөрөмж (утас, компьютер): gotBy — зурвасыг аль хэдийн авсан төхөөрөмжүүд (Device _id), readAt — хоёр хүний
 // чатын зурвасыг хүлээн авагчийн аль нэг төхөөрөмж анх авсан цаг («Уншсан»). Хамаарах бүх төхөөрөмж авмагц устна
-// (lib/chat-delivery.ts).
+// (lib/chat-delivery.ts). 2026-12-14-өөс хойших зурвас шифрлэгдсэн (enc) — сервер агуулгыг нь уншиж чадахгүй.
 const ChatMessageSchema = new Schema(
   {
     sender: { type: String, required: true },
@@ -27,6 +27,14 @@ const ChatMessageSchema = new Schema(
       default: undefined,
     },
     ephemeral: { type: Boolean, default: false },
+    // Шифрлэгдсэн зурвас (lib/chat-keys.ts): enc — агуулга (text хоосон, file-д зөвхөн id, шифрлэгдсэн хэмжээ),
+    // keys — төхөөрөмж бүрт боосон түлхүүр, waiting — илгээх үед түлхүүргүй байсан төхөөрөмжүүд (дахин боолт хүлээж буй)
+    enc: {
+      type: new Schema({ iv: String, d: String, piv: String, p: String }, { _id: false }),
+      default: undefined,
+    },
+    keys: { type: Schema.Types.Mixed, default: undefined },
+    waiting: { type: [String], default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

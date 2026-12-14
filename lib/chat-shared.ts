@@ -57,8 +57,16 @@ export function formatBytes(bytes: number): string {
 }
 
 /** Чатын жагсаалт, мэдэгдэлд харагдах товч: нууц зурвасын текстийг харуулахгүй, файлыг нэрээр нь */
-export function previewText(m: { text?: string; ephemeral?: boolean; file?: { name: string; type?: string } | null }): string {
+export function previewText(m: {
+  text?: string;
+  ephemeral?: boolean;
+  file?: { name: string; type?: string } | null;
+  locked?: boolean;
+  broken?: boolean;
+}): string {
   if (m.ephemeral) return "⏱ Уншсаны дараа устах зурвас";
+  if (m.locked) return "🔒 Зурвас ирж байна";
+  if (m.broken) return "🔒 Тайлж чадаагүй зурвас";
   if (m.file) {
     const kind = mediaKind(m.file.type);
     const label = kind === "image" ? "🖼 Зураг" : kind === "video" ? "🎬 Бичлэг" : `📎 ${m.file.name}`;

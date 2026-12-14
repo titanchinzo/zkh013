@@ -6,6 +6,7 @@ import { approvedLastSeen, getChatUser, isOnline } from "@/lib/chat";
 import { contactRules, permittedWith } from "@/lib/chat-access";
 import { groupOf, loadGroup, memberLabel } from "@/lib/chat-group";
 import { previewText } from "@/lib/chat-shared";
+import { previewFor, SEALED_PREVIEW, type Sealed, type Wraps } from "@/lib/chat-keys";
 import { compareLeaders, leaderTier } from "@/lib/hr";
 import { groupOrder } from "@/lib/personnel-groups";
 
@@ -27,8 +28,31 @@ type PendingDoc = {
   ephemeral?: boolean;
   at: Date;
   mine: boolean;
+  enc?: Sealed | null;
+  k?: string | null;
 };
-type GroupPendingDoc = { sender: string; text: string; file?: { name: string; type?: string } | null; createdAt: Date };
+type GroupPendingDoc = {
+  sender: string;
+  text: string;
+  file?: { name: string; type?: string } | null;
+  createdAt: Date;
+  enc?: Sealed | null;
+  keys?: Wraps | null;
+};
+
+/** Жагсаалтад харагдах товч: шифрлэгдсэн бол утас өөрөө тайлна (secret), нууц зурвасынх — тайлахгүй */
+type PreviewDoc = {
+  text?: string;
+  file?: { name: string; type?: string } | null;
+  ephemeral?: boolean;
+  enc?: Sealed | null;
+  keys?: Wraps | null;
+};
+function pendingPreview(doc: PreviewDoc, device: string, pre = "") {
+  if (!doc.enc || doc.ephemeral) return { text: `${pre}${previewText(doc)}`.slice(0, 200) };
+  const secret = previewFor(doc, device, pre || undefined);
+  return { text: `${pre}${SEALED_PREVIEW}`, ...(secret ? { secret } : {}) };
+}
 
 /**
  * Утсан дээрх чатын жагсаалт: апп ашиглаж буй алба хаагчид (идэвхтэй эсэх, сүүлд хэзээ идэвхтэй байсан), тэднээс
@@ -64,6 +88,8 @@ export async function GET(req: NextRequest) {
         text: { $first: "$text" },
         file: { $first: "$file" },
         ephemeral: { $first: "$ephemeral" },
+        enc: { $first: "$enc" },
+        k: { $first: `$keys.${device}` },
         at: { $first: "$createdAt" },
         mine: { $first: { $eq: ["$sender", me] } },
       },
@@ -75,7 +101,7 @@ export async function GET(req: NextRequest) {
   const groupPending = group
     ? await ChatMessage.find({ group: group.id, readBy: { $ne: me } })
         .sort({ _id: -1 })
-        .select("sender text file createdAt")
+        .select({ sender: 1, text: 1, file: 1, createdAt: 1, enc: 1, [`keys.${device}`]: 1 })
         .lean<GroupPendingDoc[]>()
     : [];
   const unreadTotal = pending.reduce((sum, p) => sum + p.count, 0) + groupPending.length;
@@ -123,7 +149,12 @@ export async function GET(req: NextRequest) {
         ...(leadOf.has(id) ? { lead: leadOf.get(id) } : {}),
         // Нууц зурвасын текстийг жагсаалтад харуулахгүй, файлыг нэрээр нь
         pending: waiting
-          ? { count: waiting.count, text: previewText(waiting).slice(0, 200), at: waiting.at, ...(waiting.mine ? { mine: true } : {}) }
+          ? {
+              count: waiting.count,
+              ...pendingPreview({ ...waiting, keys: waiting.k ? { [device]: waiting.k } : null }, device),
+              at: waiting.at,
+              ...(waiting.mine ? { mine: true } : {}),
+            }
           : null,
       },
     ];
@@ -149,7 +180,7 @@ export async function GET(req: NextRequest) {
           pending: latest
             ? {
                 count: groupPending.length,
-                text: `${labelOf.get(latest.sender) ?? ""}: ${previewText(latest)}`.slice(0, 200),
+                ...pendingPreview(latest, device, `${labelOf.get(latest.sender) ?? ""}: `),
                 at: latest.createdAt,
               }
             : null,

@@ -127,6 +127,9 @@ export async function GET(req: NextRequest) {
     device: d ? { status: d.status, rank: d.rank, name: d.name, position: d.position, label: d.label, kind: d.kind ?? "phone" } : null,
     lock: d?.status === "approved" ? await lockStateOf(d) : null,
     alarm: d?.status === "approved" ? await pendingRedAlert(d.userId) : null,
+    // Чатын шифрлэлт: серверт бүртгэгдсэн энэ төхөөрөмжийн түлхүүрийн тэмдэг — апп өөрийн түлхүүртэй тулгаж,
+    // байхгүй/өөр бол бүртгэнэ (lib/chat-crypto.ts)
+    key: d?.status === "approved" ? { userId: d.userId, id: d.keyId ?? null } : null,
   });
 }
 

@@ -388,6 +388,28 @@ function notify(data) {
   } else if (!win?.isFocused()) win?.flashFrame(true);
 }
 
+// Чатын зурвас шифрлэгдсэн (сайтын lib/chat-crypto.ts): мэдэгдэлд энэ компьютерт боосон түлхүүр + шифрлэгдсэн товч
+// (secret) ирнэ. Нууц түлхүүр зөвхөн хуудасны IndexedDB-д тул хуудсаар (window.zkhOpenSecret) тайлуулна; цонх далд
+// (tray-д) байхад ч хуудас ажиллаж байдаг. Тайлж чадахгүй бол серверийн текст («Шинэ зурвас»).
+async function openSecret(secret) {
+  if (!win || win.isDestroyed()) return null;
+  const js = `window.zkhOpenSecret ? window.zkhOpenSecret(${JSON.stringify(secret)}) : null`;
+  try {
+    const text = await Promise.race([
+      win.webContents.executeJavaScript(js, true),
+      new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+    ]);
+    return typeof text === "string" && text ? (text.length > 140 ? `${text.slice(0, 140)}…` : text) : null;
+  } catch {
+    return null;
+  }
+}
+
+function onPush(data) {
+  if (!data?.secret || typeof data.secret !== "object") return notify(data);
+  openSecret(data.secret).then((text) => notify(text ? { ...data, body: text } : data));
+}
+
 // Сервер 25 с тутам «амьд» тэмдэг илгээдэг — ийм удаан юу ч ирэхгүй бол (компьютер унтаад сэрсэн, сүлжээ солигдсон)
 // холболт үхсэн гэж үзээд дахин холбогдоно
 const IDLE_MS = 70_000;
@@ -477,7 +499,7 @@ async function readEvents(body, alive) {
       debug("event", event);
       if (event === "push") {
         try {
-          notify(JSON.parse(data.join("\n")));
+          onPush(JSON.parse(data.join("\n")));
         } catch {}
       } else if (event === "revoked") return true;
     }

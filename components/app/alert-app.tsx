@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BellOff, Globe, GraduationCap, House, MessageCircle, Phone } from "lucide-react";
+import { ensureDeviceKey, openPreview, type SealedPreview } from "@/lib/chat-crypto";
+import { rewrapPending } from "@/lib/chat-secure";
 import { Input } from "@/components/ui/input";
 import { RankSelect } from "@/components/hr/rank-select";
 import {
@@ -62,6 +64,8 @@ type DeviceInfo = {
   device: { status: DeviceStatus; rank: string; name: string; kind?: DeviceKind } | null;
   lock: LockState | null;
   alarm: { id: string; title: string } | null;
+  // Чатын шифрлэлт: зөвшөөрөгдсөн төхөөрөмжийн эзэн, серверт бүртгэгдсэн түлхүүрийн тэмдэг (lib/chat-crypto.ts)
+  key?: { userId: string; id: string | null } | null;
 };
 
 // Файл, зураг сонгох (камер) цонх нээхэд апп далд ордог — ийм богино хугацаанд түгжихгүй
@@ -124,6 +128,7 @@ const TITLES: Record<Tab, string> = {
 
 export function AlertApp() {
   const [info, setInfo] = useState<DeviceInfo | null>(null);
+  useDesktopSecrets(info?.key?.userId ?? null);
   const params = useSearchParams();
   const chatWith = params.get("chat");
   const newsId = params.get("news");
@@ -279,6 +284,7 @@ export function AlertApp() {
           sitePage={sitePage}
           ring={ring}
           apk={apk}
+          deviceKey={info.key ?? null}
         />
       ) : info.device?.status === "pending" ? (
         <Card>
@@ -675,6 +681,48 @@ function useNewMark(key: string, latest: string | null, open: boolean) {
   return seen !== null && latest !== null && latest > seen;
 }
 
+/**
+ * Чатын шифрлэлт: апп нээгдмэгц энэ төхөөрөмжийн түлхүүрийг үүсгэж (анх удаа) серверт бүртгэнэ, дараа нь минут
+ * тутам түлхүүргүй байсан төхөөрөмжүүдэд (аппаа сая нээсэн) миний уншиж чаддаг зурвасын түлхүүрийг дахин боож өгнө.
+ */
+function useChatKeys(deviceKey: { userId: string; id: string | null } | null) {
+  const owner = deviceKey?.userId ?? null;
+  const keyId = deviceKey?.id ?? null;
+  useEffect(() => {
+    if (!owner) return;
+    let stopped = false;
+    const tick = () => {
+      if (!stopped && document.visibilityState === "visible") rewrapPending(owner).catch(() => {});
+    };
+    ensureDeviceKey(owner, keyId).then(tick, () => {});
+    const timer = window.setInterval(tick, 60_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [owner, keyId]);
+}
+
+/**
+ * Компьютерийн апп: мэдэгдэл үндсэн процессоор (desktop/main.js) ирдэг тул шифрлэгдсэн чатын товчийг энэ хуудсаар
+ * (энэ төхөөрөмжийн түлхүүрээр) тайлуулна — апп түгжээтэй үед ч (утасны мэдэгдлийн адил).
+ */
+function useDesktopSecrets(owner: string | null) {
+  useEffect(() => {
+    const w = window as typeof window & { zkhDesktop?: unknown; zkhOpenSecret?: (secret: unknown) => Promise<string | null> };
+    if (!owner || !w.zkhDesktop) return;
+    const open = async (secret: unknown) => {
+      const s = secret as (SealedPreview & { u?: string }) | null;
+      if (!s || s.u !== owner) return null;
+      return openPreview(owner, s).catch(() => null);
+    };
+    w.zkhOpenSecret = open;
+    return () => {
+      if (w.zkhOpenSecret === open) delete w.zkhOpenSecret;
+    };
+  }, [owner]);
+}
+
 function ApprovedView({
   tab,
   chatWith,
@@ -685,6 +733,7 @@ function ApprovedView({
   sitePage,
   ring,
   apk,
+  deviceKey,
 }: {
   tab: Tab;
   chatWith: string | null;
@@ -697,7 +746,9 @@ function ApprovedView({
   ring: number;
   // Android аппын хувилбар
   apk: number | null;
+  deviceKey: { userId: string; id: string | null } | null;
 }) {
+  useChatKeys(deviceKey);
   const [feed, setFeed] = useState<Feed | null>(null);
   const [unread, setUnread] = useState(0);
   // Утасны хүсэлтийн тоо (хүний нөөц, админ) — нүүр хуудасны карт шинэчлэх бүрд

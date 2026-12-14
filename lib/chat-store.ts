@@ -1,16 +1,22 @@
+import { forgetDeviceKey } from "@/lib/chat-crypto";
+
 // Чатын түүх зөвхөн утсан дээр (хөтчийн IndexedDB) хадгалагдана — сервер зурвасыг хүлээн авагч уншмагц устгадаг.
 // Утсыг хүний нөөц хүчингүй болгох, өөр хүн энэ утсаар нэвтрэх үед түүхийг арилгана. Зөвхөн хөтөч дээр дуудна.
 
 // file — хавсаргасан файл (fileStatus: ready — серверт байгаа, downloaded — хүлээн авагч татаж авсан тул серверээс
 // устсан, gone — хугацаа дууссан); ephemeral — уншсанаас (readAt) хойш 2 минутад хоёр утаснаас устах зурвас;
-// from — бүлгийн чатад хэн илгээсэн (цол, нэр)
+// from — бүлгийн чатад хэн илгээсэн (цол, нэр). Шифрлэлт (lib/chat-secure.ts): file.k, file.n — файлын түлхүүр
+// (татахад тайлна; шифрлээгүй хуучин файлд байхгүй), locked — энэ төхөөрөмжид түлхүүр хараахан боогдоогүй (ирмэгц
+// тайлагдана), broken — тайлж чадаагүй
 export type StoredMessage = {
   id: string;
   text: string;
   mine: boolean;
   at: string;
   read?: boolean;
-  file?: { id: string; name: string; size: number; type: string };
+  file?: { id: string; name: string; size: number; type: string; k?: string; n?: string };
+  locked?: boolean;
+  broken?: boolean;
   fileStatus?: "ready" | "downloaded" | "gone";
   ephemeral?: boolean;
   readAt?: number;
@@ -126,6 +132,8 @@ export async function clearChatHistory() {
   } catch {}
   await run("readwrite", (store) => store.clear());
   await run("readwrite", (store) => store.clear(), FILES);
+  // Шифрлэлтийн нууц түлхүүр ч энэ төхөөрөмжөөс устна (дахин зөвшөөрөгдвөл шинээр үүсгэнэ)
+  await forgetDeviceKey();
 }
 
 /** Зураг, бичлэгийг утсанд хадгална (энэ утасны эзнийх л) */

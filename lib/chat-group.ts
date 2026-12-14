@@ -7,7 +7,7 @@ import { personnelLabel } from "@/lib/hr";
 import { isViewing } from "@/lib/chat";
 import { groupChatId } from "@/lib/chat-shared";
 import { ensureGroups } from "@/lib/personnel-groups";
-import { pushToDevices } from "@/lib/push";
+import { pushToDevices, type PushSecret } from "@/lib/push";
 
 // Бүлгийн чат (сервер тал). Бүлэг бүр (PersonnelGroup) нэг чаттай; гишүүд нь тухайн бүлгийн идэвхтэй, аппаа
 // бүртгүүлсэн алба хаагчид. Зурвас бүх гишүүн уншиж (readBy), бүх гишүүний бүх төхөөрөмжид хүрмэгц (gotBy), файл бүх
@@ -80,7 +80,8 @@ export async function notifyGroup(
   group: ChatGroup,
   sender: { userId: string; photo?: string },
   text: string,
-  silent = false
+  silent = false,
+  secretFor?: (deviceId: string) => PushSecret | undefined
 ) {
   const chatId = groupChatId(group.id);
   const targets = group.members.map((m) => m.userId).filter((id) => id !== sender.userId && !isViewing(id, chatId));
@@ -97,6 +98,7 @@ export async function notifyGroup(
       ...(silent ? { silent: true } : {}),
     },
     targets,
-    badges
+    badges,
+    { secretFor }
   );
 }

@@ -53,11 +53,24 @@ import {
   type StoredThread,
 } from "@/lib/chat-store";
 import { LOCK_EVENT } from "@/components/app/app-lock";
+import {
+  ensureDeviceKey,
+  newFileKey,
+  openSealedFile,
+  sealFileChunk,
+  sealedSize,
+  SEALED_CHUNK,
+  toB64,
+  type FileKey,
+  type SealedPreview,
+} from "@/lib/chat-crypto";
+import { openIncoming, openPending, postSealed } from "@/lib/chat-secure";
 
 // Аппын чат: апп ашиглаж буй алба хаагчдын жагсаалт (хэн идэвхтэй), хоёр хүний чат, өөрийн бүлгийн чат.
 // Сервер зурвасыг холбогдох хүмүүсийн бүх төхөөрөмж (утас, компьютер) хүлээн авах хүртэл л түр хадгална: төхөөрөмж
 // бүр зурвасыг өөртөө хадгалаад (ack) серверт мэдэгдэнэ. Миний нэг төхөөрөмжөөс илгээсэн зурвас нөгөөд минь ч ирнэ.
 // Тиймээс чатын түүх зөвхөн төхөөрөмжүүдэд (lib/chat-store.ts) үлдэнэ. Бүлгийн чатын id — "g:<бүлгийн id>".
+// Зурвас, файл бүр төхөөрөмж дээрээ шифрлэгдэж явна (lib/chat-secure.ts) — сервер агуулгыг нь уншиж чадахгүй.
 
 type LastMessage = { text: string; mine: boolean; at: string };
 type ServerPerson = StoredPerson & {
@@ -65,13 +78,19 @@ type ServerPerson = StoredPerson & {
   lastSeenAt: string | null;
   canMessage: boolean;
   // mine — хамгийн сүүлийнх нь миний өөр төхөөрөмжөөс илгээсэн зурвас
-  pending: { count: number; text: string; at: string; mine?: boolean } | null;
+  // secret — шифрлэгдсэн товч (утас өөрөө тайлна)
+  pending: { count: number; text: string; at: string; mine?: boolean; secret?: SealedPreview } | null;
   // Удирдах албан тушаалтан — жагсаалтын хамгийн дээр энэ дарааллаар (ангийн бүтцээр)
   lead?: number;
 };
 type ChatRowData = ServerPerson & { lastMessage: LastMessage | null; unread: number };
 // Чатын жагсаалт дахь миний бүлгийн чат
-type ServerGroup = { id: string; name: string; members: number; pending: { count: number; text: string; at: string } | null };
+type ServerGroup = {
+  id: string;
+  name: string;
+  members: number;
+  pending: { count: number; text: string; at: string; secret?: SealedPreview } | null;
+};
 type GroupRowData = ServerGroup & { lastMessage: LastMessage | null; unread: number };
 type ListData = { rows: ChatRowData[]; group: GroupRowData | null };
 // progress — илгээж буй файлын хувь (0–1)
@@ -295,6 +314,15 @@ export function ChatList({
     }
     const body: { me: string; unreadTotal: number; people: ServerPerson[]; group: ServerGroup | null; removed?: Removed[] } =
       await res.json();
+    // Шифрлэгдсэн товчийг энэ төхөөрөмжийн түлхүүрээр тайлна
+    await Promise.all([
+      ...body.people.map(async (p) => {
+        if (p.pending?.secret) p.pending = await openPending(body.me, p.pending);
+      }),
+      (async () => {
+        if (body.group?.pending?.secret) body.group.pending = await openPending(body.me, body.group.pending);
+      })(),
+    ]);
     const all = await dropRemoved(body.me, await loadThreads(body.me), body.removed ?? []);
     // Бүлгээс гарсан (өөр бүлэгт шилжсэн) бол өмнөх бүлгийн чатын түүх энэ утаснаас устна
     const groupKey = body.group ? groupChatId(body.group.id) : null;
@@ -519,7 +547,24 @@ function useVisualViewport() {
 }
 
 type Local = { me: string | null; person: StoredPerson | null; messages: Message[]; ack: string | null };
-type UploadJob = { file: File; fileId: string; uploadId: string; chunkSize: number };
+// fk — файлын шифрлэлтийн түлхүүр (тасарсныг үргэлжлүүлэхэд ижил түлхүүрээр)
+type UploadJob = { file: File; fileId: string; uploadId: string; chunkSize: number; fk: FileKey };
+
+/** Тайлсан файлыг төхөөрөмждөө хадгалуулна (хөтчийн «татаж авах») */
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Шифрлэгдсэн файл эсэх — түлхүүр нь зурвас дотор ирсэн */
+const sealedFile = (file: Message["file"]): file is NonNullable<Message["file"]> & { k: string; n: string } =>
+  Boolean(file?.k && file.n);
 
 const EPHEMERAL_KEY = "zkh013-chat-ephemeral:";
 
@@ -576,6 +621,18 @@ function MediaBubble({
       setState("failed");
       return;
     }
+    if (sealedFile(file)) {
+      const blob = await openSealedFile(res, file, setProgress).catch(() => null);
+      if (!blob) {
+        setState("failed");
+        return;
+      }
+      if (me) await saveFileBlob(me, file.id, blob);
+      urlRef.current = URL.createObjectURL(blob);
+      setUrl(urlRef.current);
+      setState("ready");
+      return;
+    }
     const reader = res.body.getReader();
     const chunks: BlobPart[] = [];
     let received = 0;
@@ -595,7 +652,7 @@ function MediaBubble({
     urlRef.current = URL.createObjectURL(blob);
     setUrl(urlRef.current);
     setState("ready");
-  }, [file.id, file.size, file.type, me]);
+  }, [file, me]);
 
   // Жижиг зургийг чатыг нээхэд өөрөө ачаална
   useEffect(() => {
@@ -676,11 +733,14 @@ function FileCard({
   message: m,
   group,
   downloading,
+  progress,
   onDownload,
 }: {
   message: Message;
   group?: boolean;
   downloading: boolean;
+  // Шифрлэгдсэн файлыг татаж тайлж буй явц (0–1)
+  progress?: number;
   onDownload: () => void;
 }) {
   const file = m.file!;
@@ -704,7 +764,7 @@ function FileCard({
             ? "Гишүүд татаж дуусаагүй"
             : "Хүлээн авагч татаагүй"
           : downloading
-            ? "Татаж байна…"
+            ? `Татаж байна…${progress !== undefined ? ` ${Math.round(progress * 100)}%` : ""}`
             : group
               ? "Нэг удаа татна — бүгд татмагц серверээс устна"
               : "Нэг удаа татна — дараа нь серверээс устна";
@@ -725,15 +785,27 @@ function FileCard({
         )}
       </span>
       {!m.mine && !m.pending && status === "ready" && !downloading && (
-        <a
-          href={`/api/app/chat/files/${file.id}`}
-          download={file.name}
-          onClick={onDownload}
-          aria-label={`${file.name} татах`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-        >
-          <Download className="size-4" aria-hidden />
-        </a>
+        sealedFile(file) ? (
+          // Шифрлэгдсэн файл: татаад төхөөрөмж дээрээ тайлж хадгална
+          <button
+            type="button"
+            onClick={onDownload}
+            aria-label={`${file.name} татах`}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
+            <Download className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <a
+            href={`/api/app/chat/files/${file.id}`}
+            download={file.name}
+            onClick={onDownload}
+            aria-label={`${file.name} татах`}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
+            <Download className="size-4" aria-hidden />
+          </a>
+        )
       )}
     </span>
   );
@@ -778,6 +850,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
   const [now, setNow] = useState(0);
   // Татаж эхэлсэн файлууд — дуусахад сервер «татаж авсан» гэж тэмдэглэнэ
   const [downloading, setDownloading] = useState<Set<string>>(() => new Set());
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   // Энэ утасны эзэн (серверээс баталсан) — зураг, бичлэгийг утсанд хадгалахад
   const [me, setMe] = useState<string | null>(null);
@@ -881,6 +954,16 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
       return false;
     }
     const data: ThreadResponse = await res.json();
+    // Энэ хуудсанд түлхүүрээ бүртгээгүй бол эхлээд бүртгэнэ. Сервер дээр өөр (хуучин) түлхүүр байсан бол түүнд
+    // боосон зурвасууд дахин боолт хүлээхээр шилжсэн — хариуг хаяад дахин асууна (тайлж чадахгүйг авсанд тооцохгүй)
+    try {
+      if (await ensureDeviceKey(data.me)) return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : OFFLINE);
+      return false;
+    }
+    // Шифрлэгдсэн зурвасуудыг энэ төхөөрөмжийн түлхүүрээр тайлна (боолт хүлээж буй нь locked)
+    data.messages = await Promise.all(data.messages.map((m) => openIncoming(data.me, userId, m)));
     setError("");
     const first = !verified.current;
     // Бүлгийн чатыг түүхэнд «хүн» шиг хадгална: userId нь "g:<id>", нэр нь бүлгийн нэр
@@ -909,9 +992,19 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
       setReads((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     }
 
-    const before = local.current.messages;
+    // Түлхүүр нь хүлээгдэж байсан (locked) зурвас одоо тайлагдсан бол түүхэнд солино
+    const opened = new Map(data.messages.filter((m) => !m.locked).map((m) => [m.id, m]));
+    let unlocked = false;
+    const before = local.current.messages.map((m) => {
+      const got = m.locked ? opened.get(m.id) : undefined;
+      if (!got) return m;
+      unlocked = true;
+      return { ...got, ...(m.read ? { read: true } : {}) };
+    });
     const fresh = data.messages.filter((m) => !before.some((k) => k.id === m.id));
-    let changed = first || data.messages.length > 0;
+    // Түлхүүр нь хүлээгдсээр байгаа зурвас асуулга бүрд дахин ирнэ — түүнийг өөрчлөлт гэж тооцохгүй
+    const stillLocked = (m: Message) => m.locked && before.some((k) => k.id === m.id && k.locked);
+    let changed = first || unlocked || data.messages.some((m) => !stillLocked(m));
     const now = Date.now();
     const statusOf = new Map(data.files.map((x) => [x.id, x.status]));
     // Нөгөө хүн «хоёулангаас устгасан» зурвасууд (зөвхөн түүнээс ирснийг арилгана), миний өөр төхөөрөмжөөс устгасан
@@ -1063,31 +1156,35 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
     };
     stick.current = true;
     show([...local.current.messages.filter((m) => m.id !== temp.id), temp]);
-    const res = await fetch(api, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: body, ephemeral: temp.ephemeral === true }),
-    }).catch(() => null);
+    const fail = (failed: string) => show(local.current.messages.map((m) => (m.id === temp.id ? { ...m, failed } : m)));
+    const owner = local.current.me;
+    if (!owner) return fail("Ачааллаж байна — түр хүлээгээд дахин оролдоно уу");
+    let res: Response | null;
+    try {
+      res = await postSealed(api, owner, userId, { text: body, ephemeral: temp.ephemeral });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : "Илгээгдсэнгүй");
+    }
     if (res?.status === 403) {
       await lose(res);
       return;
     }
-    if (!res?.ok) {
-      const failed = await errorOf(res, "Илгээгдсэнгүй");
-      show(local.current.messages.map((m) => (m.id === temp.id ? { ...m, failed } : m)));
-      return;
-    }
-    const { message }: { message: Message } = await res.json();
+    if (!res?.ok) return fail(await errorOf(res, "Илгээгдсэнгүй"));
+    const { message: sent }: { message: Message & { enc?: unknown } } = await res.json();
+    // Сервер шифрлэгдсэн хувийг буцаана — түүхэнд өөрийн бичсэн текстийг хадгална
+    const message: Message = { ...sent, text: body };
+    delete (message as { enc?: unknown }).enc;
     confirmedAt.current.set(message.id, tick.current);
     show(merge(local.current.messages.filter((m) => m.id !== temp.id), [message]));
     await persist();
   }
 
-  /** Файлыг 4MB-аар хэсэгчлэн оруулна; тасарвал серверт ирсэн газраас нь үргэлжилнэ */
+  /** Файлыг 4MB-аар хэсэгчлэн шифрлэж оруулна; тасарвал серверт ирсэн газраас нь үргэлжилнэ */
   async function uploadChunks(job: UploadJob, tempId: string) {
+    const total = sealedSize(job.file.size);
     let offset = 0;
-    while (offset < job.file.size) {
-      const chunk = job.file.slice(offset, Math.min(offset + job.chunkSize, job.file.size));
+    while (offset < total) {
+      const chunk = await sealFileChunk(job.file, job.fk, Math.floor(offset / job.chunkSize));
       let res: Response | null = null;
       for (let attempt = 1; attempt <= 3 && !res; attempt++) {
         res = await fetch(`/api/uploads/${job.uploadId}?offset=${offset}`, { method: "PUT", body: chunk }).catch(() => null);
@@ -1101,13 +1198,18 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
       }
       if (!res.ok) throw new Error(data.error ?? "Файл илгээж чадсангүй");
       offset = data.received;
-      const progress = offset / job.file.size;
+      const progress = offset / total;
       show(local.current.messages.map((m) => (m.id === tempId ? { ...m, progress } : m)));
     }
   }
 
   /** Файл илгээх: эхлүүлэх → хэсэгчлэн оруулах → зурвас болгон илгээх. Тасарвал «дахин оролдох» нь үргэлжлүүлнэ. */
   async function sendFile(file: File, retryId?: string) {
+    // Шифрлэгдсэн хоосон файл 16 байт (GCM шошго) болох тул сервер хоосныг танихгүй — энд л шалгана
+    if (file.size === 0) {
+      setError("Файл хоосон байна");
+      return;
+    }
     if (file.size > CHAT_FILE.maxBytes) {
       setError(`Файлын хэмжээ ${formatBytes(CHAT_FILE.maxBytes)}-аас ихгүй байна`);
       return;
@@ -1129,29 +1231,32 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
     show([...local.current.messages.filter((m) => m.id !== id), temp]);
     const fail = (failed: string) => show(local.current.messages.map((m) => (m.id === id ? { ...m, failed } : m)));
     try {
+      const owner = local.current.me;
+      if (!owner) return fail("Ачааллаж байна — түр хүлээгээд дахин оролдоно уу");
       let job = uploads.current.get(id);
       if (!job) {
+        // Файл утсан дээрээ шифрлэгдэж явна: нэр, төрөл нь зурвасын шифрлэгдсэн агуулга дотор
         const start = await fetch(`${api}/files`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: file.name, size: file.size, type: file.type }),
+          body: JSON.stringify({ sealed: true, size: sealedSize(file.size) }),
         }).catch(() => null);
         if (!start?.ok) return fail(await errorOf(start, OFFLINE));
         const started = await start.json();
-        job = { file, fileId: started.fileId, uploadId: started.uploadId, chunkSize: started.chunkSize };
+        if (started.chunkSize !== SEALED_CHUNK) return fail("Апп шинэчлэгдсэн — хуудсаа дахин ачаална уу");
+        job = { file, fileId: started.fileId, uploadId: started.uploadId, chunkSize: started.chunkSize, fk: await newFileKey() };
         uploads.current.set(id, job);
       }
       await uploadChunks(job, id);
-      const res = await fetch(api, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: job.fileId, ephemeral: temp.ephemeral === true }),
-      }).catch(() => null);
+      const meta = { name: file.name, type: file.type, size: file.size, k: job.fk.raw, n: toB64(job.fk.nonce) };
+      const res = await postSealed(api, owner, userId, { text: "", file: meta, fileId: job.fileId, ephemeral: temp.ephemeral });
       if (res?.status === 403) return lose(res);
       if (!res?.ok) return fail(await errorOf(res, "Илгээгдсэнгүй"));
       uploads.current.delete(id);
       picked.current.delete(id);
-      const { message }: { message: Message } = await res.json();
+      const { message: sent }: { message: Message & { enc?: unknown } } = await res.json();
+      const message: Message = { ...sent, text: "", file: { id: job.fileId, ...meta } };
+      delete (message as { enc?: unknown }).enc;
       confirmedAt.current.set(message.id, tick.current);
       if (local.current.me && message.file && inlineMedia(message.file)) {
         await saveFileBlob(local.current.me, message.file.id, file);
@@ -1160,6 +1265,43 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
       await persist();
     } catch (err) {
       fail(err instanceof Error ? err.message : "Файл илгээж чадсангүй");
+    }
+  }
+
+  /**
+   * Файл татах: шифрлэгдсэнийг татаж төхөөрөмж дээрээ тайлаад хадгалуулна; хуучин (шифрлээгүй) файлыг хөтөч өөрөө
+   * татна (FileCard-ийн холбоос). Сервер бүрэн татагдмагц «татаж авсан» гэж тэмдэглэнэ.
+   */
+  async function download(m: Message) {
+    const file = m.file;
+    if (!file) return;
+    setDownloading((current) => new Set(current).add(file.id));
+    if (!sealedFile(file)) return;
+    const done = (status?: "downloaded") => {
+      setDownloading((current) => {
+        const next = new Set(current);
+        next.delete(file.id);
+        return next;
+      });
+      setDownloadProgress((current) => {
+        const next = { ...current };
+        delete next[file.id];
+        return next;
+      });
+      if (status) {
+        show(local.current.messages.map((x) => (x.id === m.id ? { ...x, fileStatus: status } : x)));
+        persist();
+      }
+    };
+    try {
+      const res = await fetch(`/api/app/chat/files/${file.id}`).catch(() => null);
+      if (!res?.ok) throw new Error(await errorOf(res, "Файл татаж чадсангүй"));
+      const blob = await openSealedFile(res, file, (part) => setDownloadProgress((current) => ({ ...current, [file.id]: part })));
+      saveBlob(blob, file.name);
+      done("downloaded");
+    } catch (err) {
+      done();
+      setError(err instanceof Error ? err.message : "Файл татаж чадсангүй");
     }
   }
 
@@ -1367,8 +1509,8 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
           <p className="mx-auto mb-3 flex max-w-xs items-start justify-center gap-1.5 text-center text-[11px] leading-snug text-muted-foreground">
             <Lock className="mt-px size-3 shrink-0" aria-hidden />
             {chat.group
-              ? "Зурвас бүх гишүүн уншмагц, файл бүгд татмагц серверээс устна. Чатын түүх зөвхөн гишүүдийн утас, компьютерт хадгалагдана. Зурвас дээр удаан дарж устгана."
-              : "Зурвас хүлээн авагч уншмагц, файл татаж авмагц серверээс устна. Чатын түүх зөвхөн та хоёрын утас, компьютерт хадгалагдана. Зурвас дээр удаан дарж устгана."}
+              ? "Зурвас, файл төхөөрөмж дээрээ шифрлэгдэж явна — зөвхөн гишүүд уншина. Бүгд уншмагц, татмагц серверээс устна. Зурвас дээр удаан дарж устгана."
+              : "Зурвас, файл төхөөрөмж дээрээ шифрлэгдэж явна — зөвхөн та хоёр уншина. Хүлээн авагч уншмагц, татмагц серверээс устна. Зурвас дээр удаан дарж устгана."}
           </p>
           {person && messages.length === 0 && (
             <div className="space-y-2 py-12 text-center">
@@ -1428,7 +1570,8 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
                             message={m}
                             group={chat.group}
                             downloading={downloading.has(m.file.id)}
-                            onDownload={() => setDownloading((current) => new Set(current).add(m.file!.id))}
+                            progress={downloadProgress[m.file.id]}
+                            onDownload={() => download(m)}
                           />
                         }
                       />
@@ -1437,10 +1580,17 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
                         message={m}
                         group={chat.group}
                         downloading={downloading.has(m.file.id)}
-                        onDownload={() => setDownloading((current) => new Set(current).add(m.file!.id))}
+                        progress={downloadProgress[m.file.id]}
+                        onDownload={() => download(m)}
                       />
                     )}
-                    {m.text}
+                    {m.locked ? (
+                      <span className="italic opacity-80">🔒 Зурвас ирж байна — илгээгчийн утас, компьютер нээгдмэгц харагдана</span>
+                    ) : m.broken ? (
+                      <span className="italic opacity-80">🔒 Энэ зурвасыг энэ төхөөрөмж тайлж чадсангүй</span>
+                    ) : (
+                      m.text
+                    )}
                     <span
                       className={`mt-1 flex items-center justify-end gap-1 text-[10px] leading-none ${m.mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}
                     >

@@ -25,14 +25,14 @@ export function dropDesktopDevices(deviceIds: string[]) {
   }
 }
 
-/** Эдгээр хүмүүсийн (өгөөгүй бол бүгдийн) холбогдсон компьютерт мэдэгдэл; dataFor — хүн бүрийн өгөгдөл */
-export function emitToDesktops(dataFor: (userId: string) => unknown, userIds?: string[], exclude?: string[]) {
+/** Эдгээр хүмүүсийн (өгөөгүй бол бүгдийн) холбогдсон компьютерт мэдэгдэл; dataFor — хүн (төхөөрөмж) бүрийн өгөгдөл */
+export function emitToDesktops(dataFor: (userId: string, deviceId: string) => unknown, userIds?: string[], exclude?: string[]) {
   const only = userIds ? new Set(userIds) : null;
   const skip = new Set(exclude ?? []);
   let sent = 0;
   for (const c of clients) {
     if ((only && !only.has(c.userId)) || skip.has(c.userId)) continue;
-    c.send("push", dataFor(c.userId));
+    c.send("push", dataFor(c.userId, c.deviceId));
     sent++;
   }
   return sent;

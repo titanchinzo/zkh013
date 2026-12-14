@@ -19,7 +19,9 @@ import { deletePrivateFile } from "@/lib/storage";
 // - Бүлгийн зурвас: бүх гишүүний бүх төхөөрөмж (readBy — уншсан гишүүд хэвээр).
 // - Файл: хүлээн авагч(ид)-ын төхөөрөмж бүр нэг удаа татна (эсвэл татгалзана); бүгд авмагц дискнээс устна.
 // - «Хоёулангаас устгах» тэмдэглэл: хүлээн авагчийн бүх төхөөрөмж арилгамагц устна; өөрийн бусад төхөөрөмжөөс ч арилгана.
-// Хүчингүй болсон төхөөрөмжийг хүлээхгүй (settleChat). Удаан нээгээгүй төхөөрөмжийн зурвас хуучнаараа CHAT_TTL_DAYS
+// Хүчингүй болсон төхөөрөмжийг хүлээхгүй (settleChat).
+// Шифрлэгдсэн зурвас (lib/chat-keys.ts): зөвхөн тайлж чадах төхөөрөмжүүдийг (түлхүүр боосон эсвэл боолт хүлээж буй)
+// хүлээнэ — илгээснээс хойш зөвшөөрөгдсөн төхөөрөмж түүнийг уншиж чадахгүй тул авахгүй. Файл — devices. Удаан нээгээгүй төхөөрөмжийн зурвас хуучнаараа CHAT_TTL_DAYS
 // хоногийн дараа өөрөө устна.
 
 /** Хүн бүрийн зөвшөөрөгдсөн төхөөрөмжүүдийн id */
@@ -43,7 +45,38 @@ const covers = (got: string[] | undefined, need: string[]) => {
 /** Нууц зурвас уншсанаас хойш 2 минут өнгөрсөн (бүх төхөөрөмжөөс устсан) эсэхийн хил */
 export const ephemeralGoneBefore = () => new Date(Date.now() - EPHEMERAL_MS);
 
-type DirectDoc = { _id: unknown; sender: string; recipient: string; ephemeral?: boolean; readAt?: Date | null; gotBy?: string[] };
+type DirectDoc = {
+  _id: unknown;
+  sender: string;
+  recipient: string;
+  ephemeral?: boolean;
+  readAt?: Date | null;
+  gotBy?: string[];
+  // Шифрлэгдсэн зурвасыг тайлж чадах төхөөрөмжүүд (боосон + боолт хүлээж буй); шифрлээгүй (хуучин) бол null
+  readers?: string[] | null;
+};
+
+/** Зурвасыг тайлж чадах төхөөрөмжүүд — keys-ийн нэрс (боолтыг өөрийг нь татахгүй) + waiting */
+const READERS = {
+  $cond: [
+    { $ifNull: ["$enc", false] },
+    {
+      $concatArrays: [
+        { $map: { input: { $objectToArray: { $ifNull: ["$keys", {}] } }, in: "$$this.k" } },
+        { $ifNull: ["$waiting", []] },
+      ],
+    },
+    null,
+  ],
+};
+
+/** Хүлээх төхөөрөмжүүд: эдгээр хүмүүсийн зөвшөөрөгдсөн төхөөрөмж, шифрлэгдсэн бол тайлж чадах нь л */
+const needOf = (devices: Map<string, string[]>, userIds: string[], readers?: string[] | null) => {
+  const all = allOf(devices, userIds);
+  if (!readers) return all;
+  const can = new Set(readers);
+  return all.filter((id) => can.has(id));
+};
 
 /** Бүх төхөөрөмжид хүрсэн (эсвэл хугацаа нь дууссан нууц) хоёр хүний зурвасуудыг устгана */
 function deliveredDirect(docs: DirectDoc[], devices: Map<string, string[]>) {
@@ -51,22 +84,27 @@ function deliveredDirect(docs: DirectDoc[], devices: Map<string, string[]>) {
   return docs.filter((m) => {
     if (!m.readAt) return false;
     if (m.ephemeral && m.readAt < gone) return true;
-    const need = m.ephemeral ? allOf(devices, [m.recipient]) : allOf(devices, [m.sender, m.recipient]);
+    const need = needOf(devices, m.ephemeral ? [m.recipient] : [m.sender, m.recipient], m.readers);
     return covers(m.gotBy, need);
   });
 }
 
+const DIRECT_FIELDS = { sender: 1, recipient: 1, ephemeral: 1, readAt: 1, gotBy: 1, readers: READERS };
+
 /** Хоёр хүний хооронд бүх төхөөрөмжид хүрсэн зурвасуудыг серверээс устгана */
 export async function settlePair(a: string, b: string) {
-  const docs = await ChatMessage.find({
-    $or: [
-      { sender: a, recipient: b },
-      { sender: b, recipient: a },
-    ],
-    readAt: { $ne: null },
-  })
-    .select("sender recipient ephemeral readAt gotBy")
-    .lean<DirectDoc[]>();
+  const docs = await ChatMessage.aggregate<DirectDoc>([
+    {
+      $match: {
+        $or: [
+          { sender: a, recipient: b },
+          { sender: b, recipient: a },
+        ],
+        readAt: { $ne: null },
+      },
+    },
+    { $project: DIRECT_FIELDS },
+  ]);
   if (!docs.length) return;
   const done = deliveredDirect(docs, await approvedDevices([a, b]));
   if (done.length) await ChatMessage.deleteMany({ _id: { $in: done.map((m) => m._id) } });
@@ -75,8 +113,14 @@ export async function settlePair(a: string, b: string) {
 /** Бүлгийн бүх гишүүн уншсан, бүх гишүүний бүх төхөөрөмжид хүрсэн зурвасуудыг устгана */
 export async function settleGroup(groupId: string, memberIds: string[]) {
   if (!memberIds.length) return;
-  const need = allOf(await approvedDevices(memberIds), memberIds);
-  await ChatMessage.deleteMany({ group: groupId, readBy: { $all: memberIds }, ...(need.length ? { gotBy: { $all: need } } : {}) });
+  const docs = await ChatMessage.aggregate<{ _id: unknown; gotBy?: string[]; readers?: string[] | null }>([
+    { $match: { group: groupId, readBy: { $all: memberIds } } },
+    { $project: { gotBy: 1, readers: READERS } },
+  ]);
+  if (!docs.length) return;
+  const devices = await approvedDevices(memberIds);
+  const done = docs.filter((m) => covers(m.gotBy, needOf(devices, memberIds, m.readers)));
+  if (done.length) await ChatMessage.deleteMany({ _id: { $in: done.map((m) => m._id) } });
 }
 
 /** Энэ хүний бүх төхөөрөмж арилгасан «устгасан зурвас»-ын тэмдэглэлүүдийг устгана */
@@ -95,13 +139,21 @@ async function groupMemberIds(groupId: string) {
   return people.map((p) => p.userId);
 }
 
-type FileDoc = { _id: unknown; sender: string; recipient?: string; group?: string; gotBy?: string[]; downloadedAt?: Date | null };
+type FileDoc = {
+  _id: unknown;
+  sender: string;
+  recipient?: string;
+  group?: string;
+  gotBy?: string[];
+  downloadedAt?: Date | null;
+  devices?: string[] | null;
+};
 
 /** Файлыг хүлээх ёстой бүх төхөөрөмж авсан (татсан, татгалзсан) бол дискнээс устгана */
 async function settleFile(file: FileDoc) {
   const id = String(file._id);
   const receivers = file.group ? (await groupMemberIds(file.group)).filter((u) => u !== file.sender) : file.recipient ? [file.recipient] : [];
-  const need = allOf(await approvedDevices(receivers), receivers);
+  const need = needOf(await approvedDevices(receivers), receivers, file.devices);
   if (!covers(file.gotBy, need)) return;
   if (file.group || file.downloadedAt) {
     // Илгээгч «Татаж авсан» гэж харах хугацаанд бичлэг нь үлдэнэ
@@ -126,7 +178,7 @@ export async function markFileGot(fileId: string, deviceId: string, downloaded: 
     { $addToSet: { gotBy: deviceId } },
     { returnDocument: "after" }
   )
-    .select("sender recipient group gotBy downloadedAt")
+    .select("sender recipient group gotBy downloadedAt devices")
     .lean<FileDoc>();
   if (!file) return;
   if (downloaded && !file.downloadedAt) {
@@ -142,12 +194,13 @@ export async function markFileGot(fileId: string, deviceId: string, downloaded: 
  */
 export async function settleChat() {
   await connectToDatabase();
-  const direct = await ChatMessage.find({ recipient: { $type: "string" }, readAt: { $ne: null } })
-    .select("sender recipient ephemeral readAt gotBy")
-    .lean<DirectDoc[]>();
+  const direct = await ChatMessage.aggregate<DirectDoc>([
+    { $match: { recipient: { $type: "string" }, readAt: { $ne: null } } },
+    { $project: DIRECT_FIELDS },
+  ]);
   const groups = await ChatMessage.distinct<string>("group", { group: { $type: "string" } });
   const files = await ChatFile.find({ status: "ready", expiresAt: { $gt: new Date() } })
-    .select("sender recipient group gotBy downloadedAt")
+    .select("sender recipient group gotBy downloadedAt devices")
     .lean<FileDoc[]>();
   const deletionUsers = await ChatDeletion.distinct<string>("recipient");
 
@@ -156,7 +209,19 @@ export async function settleChat() {
   if (done.length) await ChatMessage.deleteMany({ _id: { $in: done.map((m) => m._id) } });
   for (const g of groups) await settleGroup(g, await groupMemberIds(g));
   for (const f of files) if (f.gotBy?.length) await settleFile(f);
+  await pruneWaiting();
   for (const u of deletionUsers) await settleDeletions(u);
+}
+
+/** Хүчингүй болсон төхөөрөмжийг дахин боолт хүлээлгээс хасна (тэд зурвасыг хэзээ ч авахгүй) */
+async function pruneWaiting() {
+  const ids = await ChatMessage.distinct<string>("waiting");
+  if (!ids.length) return;
+  const live = new Set(
+    (await Device.find({ _id: { $in: ids }, status: "approved" }).select("_id").lean<{ _id: unknown }[]>()).map((d) => String(d._id))
+  );
+  const dead = ids.filter((id) => !live.has(id));
+  if (dead.length) await ChatMessage.updateMany({ waiting: { $in: dead } }, { $pull: { waiting: { $in: dead } } });
 }
 
 /** Сервер асахад нэг удаа (instrumentation.ts) — цаг тутам settleChat */

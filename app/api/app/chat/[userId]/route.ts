@@ -7,12 +7,22 @@ import ChatReceipt from "@/lib/models/ChatReceipt";
 import Personnel from "@/lib/models/Personnel";
 import { pushToDevices } from "@/lib/push";
 import { personnelLabel } from "@/lib/hr";
-import { CHAT_LIMITS, previewText, type ChatFileMeta } from "@/lib/chat-shared";
+import { previewText, type ChatFileMeta } from "@/lib/chat-shared";
 import { allowSend, approvedLastSeen, getChatUser, isOnline, isUserId, isViewing, markViewing } from "@/lib/chat";
 import { chatAccess, CLOSED_ERROR, CLOSED_STATUS, rememberPair } from "@/lib/chat-access";
 import { fileExpiry, isUploaded } from "@/lib/chat-files";
 import { unreadTotal } from "@/lib/chat-group";
 import { ephemeralGoneBefore, settleDeletions, settlePair } from "@/lib/chat-delivery";
+import {
+  messageFields,
+  previewFor,
+  readableBy,
+  SEALED_PREVIEW,
+  sealedForClient,
+  sealedFromBody,
+  type Sealed,
+  type Wraps,
+} from "@/lib/chat-keys";
 import { deletePrivateFile } from "@/lib/storage";
 
 type Params = { params: Promise<{ userId: string }> };
@@ -24,19 +34,29 @@ type MessageDoc = {
   ephemeral?: boolean;
   readAt?: Date | null;
   createdAt: Date;
+  enc?: Sealed | null;
+  keys?: Wraps | null;
 };
 
 const NOT_FOUND = { error: "Хэрэглэгч олдсонгүй" };
 
-// Нууц зурвасыг хүлээн авагчийн өөр төхөөрөмж аль хэдийн уншсан бол тэр цагаас (readAt, мс) 2 минут тоолно
-const toClient = (me: string) => (m: MessageDoc) => ({
+// Нууц зурвасыг хүлээн авагчийн өөр төхөөрөмж аль хэдийн уншсан бол тэр цагаас (readAt, мс) 2 минут тоолно.
+// Шифрлэгдсэн зурвас: текст, файлын мэдээлэл enc дотор (энэ төхөөрөмжид боосон түлхүүртэй), боолт хүлээж буй бол locked.
+const toClient = (me: string, device: string) => (m: MessageDoc) => ({
   id: String(m._id),
   text: m.text ?? "",
   mine: m.sender === me,
   at: m.createdAt,
   ...(m.file ? { file: m.file } : {}),
+  ...sealedForClient(m, device),
   ...(m.ephemeral ? { ephemeral: true, ...(m.readAt ? { readAt: new Date(m.readAt).getTime() } : {}) } : {}),
 });
+
+/** Мэдэгдлийн товч: шифрлэгдсэн бол төхөөрөмж бүр өөрөө тайлна */
+const pushText = (m: { text?: string; file?: ChatFileMeta | null; ephemeral?: boolean; enc?: Sealed | null }) => {
+  const preview = m.enc && !m.ephemeral ? SEALED_PREVIEW : previewText(m);
+  return preview.length > 140 ? `${preview.slice(0, 140)}…` : preview;
+};
 
 /** Хоёр хүний хоорондох зурвасууд (хоёр чиглэлд) */
 const pairOf = (me: string, other: string) => ({
@@ -68,8 +88,13 @@ export async function GET(req: NextRequest, { params }: Params) {
   const ack = req.nextUrl.searchParams.get("ack");
   if (ack && isValidObjectId(ack)) {
     const upTo = { _id: { $lte: ack } };
-    await ChatMessage.updateMany({ $and: [pair, upTo, { gotBy: { $ne: device } }] }, { $addToSet: { gotBy: device } });
-    const read = await ChatMessage.updateMany({ recipient: me, sender: other, ...upTo, readAt: null }, { $set: { readAt: new Date() } });
+    // Энэ төхөөрөмжид хараахан боогдоогүй (waiting) шифрлэгдсэн зурвасыг авсанд тооцохгүй — боолт ирмэгц дахин авна
+    const got = { gotBy: { $ne: device }, waiting: { $ne: device } };
+    await ChatMessage.updateMany({ $and: [pair, upTo, got] }, { $addToSet: { gotBy: device } });
+    const read = await ChatMessage.updateMany(
+      { recipient: me, sender: other, ...upTo, readAt: null, waiting: { $ne: device } },
+      { $set: { readAt: new Date() } }
+    );
     if (read.modifiedCount) {
       await ChatReceipt.updateOne({ reader: me, sender: other }, { $set: { upTo: ack, at: new Date() } }, { upsert: true });
     }
@@ -87,8 +112,10 @@ export async function GET(req: NextRequest, { params }: Params) {
         pair,
         { gotBy: { $ne: device } },
         { $nor: [{ ephemeral: true, sender: me }, { ephemeral: true, readAt: { $lt: ephemeralGoneBefore() } }] },
+        readableBy(device),
       ],
     })
+      .select(messageFields(device))
       .sort({ _id: 1 })
       .limit(200)
       .lean<MessageDoc[]>(),
@@ -134,7 +161,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     lastSeenAt,
     canMessage: Boolean(person?.active) && !closed,
     ...(closed ? { closed: true } : {}),
-    messages: incoming.map(toClient(me)),
+    messages: incoming.map(toClient(me, device)),
     unreadFrom: myUnread ? String(myUnread._id) : null,
     readUpTo: receipt ? { id: receipt.upTo, at: receipt.at } : null,
     // Илгээгчид: хүлээн авагч анх татмагц; хүлээн авагчийн төхөөрөмжид: өөрөө татмагц «татаж авсан»
@@ -201,19 +228,20 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     after(async () => {
       const latest = await ChatMessage.findOne({ recipient: other, sender: me, readAt: null }).sort({ _id: -1 }).lean<MessageDoc>();
       if (latest && String(latest._id) > id) return; // мэдэгдэлд илүү шинэ зурвас харагдаж байна
-      const preview = latest ? previewText(latest) : "Зурвасаа устгасан";
       await pushToDevices(
         {
           kind: "chat",
           title: personnelLabel(sender),
-          body: preview.length > 140 ? `${preview.slice(0, 140)}…` : preview,
+          body: latest ? pushText(latest) : "Зурвасаа устгасан",
           url: `/app?chat=${me}`,
           tag: `chat-${me}`,
           icon: sender.photo || undefined,
           badge: await unreadTotal(other),
           silent: true,
         },
-        [other]
+        [other],
+        undefined,
+        { secretFor: (d) => (latest && !latest.ephemeral ? previewFor(latest, d) : undefined) }
       );
     });
   }
@@ -222,8 +250,10 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 }
 
 /**
- * Зурвас илгээнэ. body: { text?, fileId?, ephemeral? } — fileId: /files-аар эхлүүлж бүрэн оруулсан файл; ephemeral:
- * уншсанаас хойш 2 минутад хоёр утаснаас устна. Нөгөө хүн тэр чатыг нээж хараагүй бол утсанд нь мэдэгдэл очно.
+ * Зурвас илгээнэ. body: { enc, keys, ver, fileId?, ephemeral? } — enc: шифрлэгдсэн агуулга (текст, файлын нэр,
+ * түлхүүр), keys: хоёр хүний түлхүүртэй бүх төхөөрөмжид боосон түлхүүр, ver: /api/app/chat/keys-ийн хувилбар
+ * (lib/chat-keys.ts); fileId: /files-аар эхлүүлж бүрэн оруулсан (шифрлэгдсэн) файл; ephemeral: уншсанаас хойш 2
+ * минутад хоёр утаснаас устна. Сервер агуулгыг уншиж чадахгүй. Нөгөө хүн тэр чатыг нээж хараагүй бол утсанд нь мэдэгдэл очно.
  * Удирдлагад (захирагч, орлогч нар г.м) өмнө бичилцээгүй бол түрүүлж бичихгүй — 409. Удирдлагатай бичилцвэл хосыг
  * бүртгэнэ: удирдлага түрүүлж бичсэн бол нөгөө нь хариулна (lib/chat-access.ts).
  */
@@ -235,11 +265,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!isUserId(other) || other === me) return NextResponse.json(NOT_FOUND, { status: 404 });
 
   const body = await req.json().catch(() => null);
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
   const fileId = typeof body?.fileId === "string" && isValidObjectId(body.fileId) ? body.fileId : null;
   const ephemeral = body?.ephemeral === true;
-  if (!text && !fileId) return NextResponse.json({ error: "Зурвас хоосон байна" }, { status: 400 });
-  if (text.length > CHAT_LIMITS.text) return NextResponse.json({ error: "Зурвас хэт урт байна" }, { status: 400 });
 
   const recipient = await Personnel.findOne({ userId: other, active: true })
     .select("group hidePhone")
@@ -247,41 +274,54 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!recipient) return NextResponse.json({ error: "Энэ хүнд зурвас илгээх боломжгүй" }, { status: 404 });
   const access = await chatAccess(sender, { userId: other, ...recipient });
   if (access.blocked) return NextResponse.json({ error: CLOSED_ERROR }, { status: CLOSED_STATUS });
+  const sealed = await sealedFromBody(body, [me, other], [other], device);
+  if ("error" in sealed) return sealed.error;
   if (!allowSend(me)) {
     return NextResponse.json({ error: "Хэт олон зурвас илгээлээ — түр хүлээгээд дахин оролдоно уу" }, { status: 429 });
   }
 
   let file: ChatFileMeta | undefined;
   if (fileId) {
-    const doc = await ChatFile.findOne({ _id: fileId, sender: me, recipient: other, status: "uploading" });
+    const doc = await ChatFile.findOne({ _id: fileId, sender: me, recipient: other, status: "uploading", sealed: true });
     if (!doc || !(await isUploaded(doc))) {
       return NextResponse.json({ error: "Файл бүрэн оруулагдаагүй байна" }, { status: 400 });
     }
-    doc.set({ status: "ready", expiresAt: fileExpiry.ready() });
+    doc.set({ status: "ready", expiresAt: fileExpiry.ready(), devices: sealed.fileDevices });
     await doc.save();
-    file = { id: fileId, name: doc.name, size: doc.size, type: doc.type };
+    file = { id: fileId, name: "", size: doc.size, type: "" };
   }
 
   // Илгээсэн төхөөрөмж зурвасаа өөрөө хадгалсан — бусад нь (хүлээн авагчийн, миний өөр төхөөрөмж) авна
-  const message = await ChatMessage.create({ sender: me, recipient: other, text, file, ephemeral, gotBy: [device] });
+  const message = await ChatMessage.create({
+    sender: me,
+    recipient: other,
+    text: "",
+    file,
+    ephemeral,
+    enc: sealed.enc,
+    keys: sealed.keys,
+    ...(sealed.waiting.length ? { waiting: sealed.waiting } : {}),
+    gotBy: [device],
+  });
   if (access.leaders) await rememberPair(me, other);
 
   after(async () => {
     if (isViewing(other, me)) return;
-    const preview = previewText({ text, file, ephemeral });
     await pushToDevices(
       {
         kind: "chat",
         title: personnelLabel(sender),
-        body: preview.length > 140 ? `${preview.slice(0, 140)}…` : preview,
+        body: pushText({ file, ephemeral, enc: sealed.enc }),
         url: `/app?chat=${me}`,
         tag: `chat-${me}`,
         icon: sender.photo || undefined,
         badge: await unreadTotal(other),
       },
-      [other]
+      [other],
+      undefined,
+      { secretFor: (d) => (ephemeral ? undefined : previewFor({ enc: sealed.enc, keys: sealed.keys }, d)) }
     );
   });
 
-  return NextResponse.json({ message: toClient(me)(message) }, { status: 201 });
+  return NextResponse.json({ message: toClient(me, device)(message.toObject()) }, { status: 201 });
 }

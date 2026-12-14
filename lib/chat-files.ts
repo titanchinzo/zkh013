@@ -30,26 +30,28 @@ export async function isUploaded(file: { _id: unknown; size: number }) {
   return Boolean(info && info.size === file.size);
 }
 
-/** Нэрийг хадгалж болохуйц болгоно: зам, удирдах тэмдэгтгүй, 200 тэмдэгт хүртэл */
-const cleanName = (value: unknown) =>
-  (typeof value === "string" ? value : "")
-    .replace(/[\\/]/g, "_")
-    // Удирдах тэмдэгт (мөр шилжүүлэх г.м) — толгой мэдээлэлд орохгүй
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .trim()
-    .slice(-200) || "файл";
+// Шифрлэгдсэн файл (lib/chat-crypto.ts): 4MB-ын хэсэг бүрт 16 байт нэмэгдэнэ
+const sealedLimit = (bytes: number) => bytes + 16 * Math.ceil(bytes / (CHUNK_BYTES - 16));
 
 /**
- * Чатаар (хүнд эсвэл бүлэгт) файл илгээхийг эхлүүлнэ. body: { name, size, type } → { fileId, uploadId, chunkSize }.
+ * Чатаар (хүнд эсвэл бүлэгт) файл илгээхийг эхлүүлнэ. body: { sealed: true, size } → { fileId, uploadId, chunkSize }.
+ * Файл утсан дээрээ шифрлэгдэж ирнэ: нэр, төрөл нь серверт ирэхгүй (зурвасын шифрлэгдсэн агуулга дотор), size —
+ * шифрлэгдсэн хэмжээ. Шифрлээгүй файлыг хүлээж авахгүй (хуучин хуудас — дахин ачаалах).
  * Утас файлыг 4MB-аар хэсэгчлэн PUT /api/uploads/<uploadId>-руу илгээж дуусгаад, зурвас болгон { fileId }-аар илгээнэ.
  * Файл нийтэд нээгдэхгүй хувийн хавтсанд хадгалагдана. Хүлээн авагчийг дуудагч нь урьдчилан шалгасан байна.
  */
 export async function startChatFile(me: string, body: unknown, target: { recipient: string } | { group: string }) {
   if (!usesLocalStorage()) return NextResponse.json({ error: "Энэ серверт файл илгээх боломжгүй" }, { status: 503 });
   const b = (body ?? {}) as Record<string, unknown>;
+  if (b.sealed !== true) {
+    return NextResponse.json(
+      { error: "Апп шинэчлэгдсэн — хуудсаа дахин ачаалаад (аппаа хаагаад нээгээд) дахин илгээнэ үү" },
+      { status: 426 }
+    );
+  }
   const size = Number(b.size);
   if (!Number.isInteger(size) || size <= 0) return NextResponse.json({ error: "Файл хоосон байна" }, { status: 400 });
-  if (size > CHAT_FILE.maxBytes) {
+  if (size > sealedLimit(CHAT_FILE.maxBytes)) {
     return NextResponse.json({ error: `Файлын хэмжээ ${formatBytes(CHAT_FILE.maxBytes)}-аас ихгүй байна` }, { status: 400 });
   }
 
@@ -73,9 +75,11 @@ export async function startChatFile(me: string, body: unknown, target: { recipie
   const file = await ChatFile.create({
     sender: me,
     ...target,
-    name: cleanName(b.name),
+    // Жинхэнэ нэр зурвасын шифрлэгдсэн агуулга дотор
+    name: "файл",
     size,
-    type: typeof b.type === "string" ? b.type.slice(0, 120) : "",
+    type: "",
+    sealed: true,
     status: "uploading",
     expiresAt: fileExpiry.uploading(),
   });
