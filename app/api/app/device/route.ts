@@ -18,9 +18,37 @@ import { notifyDeviceRequest } from "@/lib/device-notify";
 import { pendingRedAlert } from "@/lib/alerts";
 import { parsePersonnel } from "@/lib/hr";
 import { trustOf } from "@/lib/invite";
+import { isHrRole, resolveRole } from "@/lib/roles";
+import { revokeDevices } from "@/lib/device-decision";
 
 type ClerkUser = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 type Fields = { rank?: string; name?: string; position?: string; phone?: string };
+type Profile = { rank: string; name: string; position: string; phone: string };
+
+/**
+ * Хүний нөөцөд бүртгэлтэй алба хаагчийн мэдээлэл — дахин асуухгүй. Энэ хэрэглэгчтэй холбогдсон бүртгэл (утсаараа
+ * апп ашигладаг хүн), эсвэл урилгад заасан, хараахан холбогдоогүй бүртгэл (unlinked — холбохдоо ашиглана).
+ * Утасны дугаараар хайхгүй: бүртгүүлэх нээлттэй тул хэн ч дугаар оруулж алба хаагчийн нэр, цолыг мэдэх болно.
+ */
+async function profileOf(user: ClerkUser): Promise<{ profile: Profile; unlinked?: string } | null> {
+  await connectToDatabase();
+  const fields = "rank name position phone";
+  let p = await Personnel.findOne({ userId: user.id, active: { $ne: false } }).select(fields).lean<Partial<Profile>>();
+  let unlinked: string | undefined;
+  const invited = trustOf(user)?.personnelId;
+  if (!p && invited && isValidObjectId(invited)) {
+    p = await Personnel.findOne({ _id: invited, userId: null, active: { $ne: false } }).select(fields).lean<Partial<Profile>>();
+    if (p) unlinked = invited;
+  }
+  if (!p?.name) return null;
+  return { profile: { rank: p.rank ?? "", name: p.name, position: p.position ?? "", phone: p.phone ?? "" }, unlinked };
+}
+
+/** Админ, хүний нөөц бусдын төхөөрөмжийг зөвшөөрдөг тул өөрийн компьютерийг хүлээлгүй шууд ашиглана */
+function approvesOwnComputer(user: ClerkUser, kind: DeviceKind) {
+  const role = resolveRole(user.publicMetadata as { role?: string }, user.primaryEmailAddress?.emailAddress);
+  return kind === "computer" && isHrRole(role);
+}
 
 /**
  * Урилгаар орж ирсэн (эсвэл админ нэмсэн) хүний АНХНЫ утас хүний нөөцийн зөвшөөрөлгүй шууд идэвхжинэ.
@@ -87,11 +115,15 @@ export async function GET(req: NextRequest) {
   const [{ userId }, current] = await Promise.all([auth(), getCurrentDevice()]);
   const d = current?.device;
   const user = userId && !d ? await currentUser() : null;
+  const kind = deviceKind(req.headers.get("user-agent"));
   return NextResponse.json({
     signedIn: Boolean(userId),
-    direct: user ? Boolean(await directTrust(user, deviceKind(req.headers.get("user-agent")))) : false,
+    direct: user ? Boolean(await directTrust(user, kind)) : false,
+    // Бүртгүүлэх үед: хүний нөөцийн бүртгэл (байвал маягт асуухгүй), админ/хүний нөөцийн компьютер шууд идэвхжих эсэх
+    profile: user ? ((await profileOf(user))?.profile ?? null) : null,
+    selfApprove: user ? approvesOwnComputer(user, kind) : false,
     // kind — утас эсвэл компьютер (компьютерийн апп түгжээ нь PIN); бүртгэлгүй бол энэ хөтчийн төрөл
-    kind: d?.kind ?? deviceKind(req.headers.get("user-agent")),
+    kind: d?.kind ?? kind,
     device: d ? { status: d.status, rank: d.rank, name: d.name, position: d.position, label: d.label, kind: d.kind ?? "phone" } : null,
     lock: d?.status === "approved" ? await lockStateOf(d) : null,
     alarm: d?.status === "approved" ? await pendingRedAlert(d.userId) : null,
@@ -99,13 +131,16 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Энэ утсыг бүртгүүлнэ. Нэвтэрсэн (и-мэйлээ баталгаажуулсан) хүн л илгээнэ. body: { rank, name, position, phone }
- * Урилгаар орж ирсэн хүний анхны утас шууд идэвхжинэ, бусад тохиолдолд хүний нөөц зөвшөөрнө.
+ * Энэ утсыг (компьютерийг) бүртгүүлнэ. Нэвтэрсэн (и-мэйлээ баталгаажуулсан) хүн л илгээнэ. body: { rank, name,
+ * position, phone } — хүний нөөцөд бүртгэлтэй хүн хоосон ({}) илгээвэл бүртгэлийнх нь мэдээллээр.
+ * Урилгаар орж ирсэн хүний анхны утас, админ/хүний нөөцийн компьютер шууд идэвхжинэ, бусдыг хүний нөөц зөвшөөрнө.
  */
 export async function POST(req: NextRequest) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Эхлээд нэвтэрнэ үү" }, { status: 401 });
-  const parsed = parsePersonnel(await req.json().catch(() => null));
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const known = body?.name === undefined ? await profileOf(user) : null;
+  const parsed = known ? ({ ok: true, value: known.profile } as const) : parsePersonnel(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
   const current = await getCurrentDevice();
@@ -130,6 +165,23 @@ export async function POST(req: NextRequest) {
   if (direct) {
     await linkPersonnel(user.id, parsed.value, direct);
     await Device.create({ ...device, status: "approved", decidedBy: direct.invitedBy, decidedAt: new Date() });
+    await setDeviceCookie(token);
+    return NextResponse.json({ status: "approved" }, { status: 201 });
+  }
+
+  if (approvesOwnComputer(user, kind)) {
+    // Хүний нөөцийн зөвшөөрлийн адил: бүртгэлгүй бол шинээр бүртгэж, өмнөх компьютерийг хүчингүй болгоно
+    const stamp = { decidedBy: user.id, decidedAt: new Date() };
+    if (await Personnel.exists({ userId: user.id })) {
+      // аль хэдийн холбогдсон
+    } else if (known?.unlinked) {
+      await Personnel.updateOne({ _id: known.unlinked, userId: null }, { $set: { userId: user.id } });
+    } else {
+      await Personnel.create({ ...parsed.value, userId: user.id });
+    }
+    await revokeDevices({ userId: user.id, status: "approved", ...kindFilter(kind) }, stamp);
+    await Device.deleteMany({ userId: user.id, status: "pending", ...kindFilter(kind) });
+    await Device.create({ ...device, status: "approved", ...stamp });
     await setDeviceCookie(token);
     return NextResponse.json({ status: "approved" }, { status: 201 });
   }

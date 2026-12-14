@@ -33,7 +33,8 @@ const JSON_LD = {
       url: `${SITE_URL}/`,
       name: SITE_NAME,
       alternateName: "Хошууч генерал Р.Гаваагийн нэрэмжит Зэвсэгт хүчний 013 дугаар анги",
-      logo: `${SITE_URL}/icon.png`,
+      // Google-ийн хайлтын үр дүн, мэдлэгийн самбарт — тунгалаг дэвсгэртэй том тэмдэг (цагаан дээр харагдана)
+      logo: `${SITE_URL}/app-icon-512.png`,
       image: `${SITE_URL}/og-image.jpg`,
       email: CONTACT.email,
       telephone: CONTACT.phoneHref.replace("tel:", ""),

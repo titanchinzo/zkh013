@@ -1,10 +1,10 @@
-import { SignUp } from "@clerk/nextjs";
+import { SignInPanel } from "@/components/sign-in-panel";
 
 export default function SignUpPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background tactical-grid">
-      {/* Google товчийг нууна — app/sign-in/[[...sign-in]]/page.tsx дахь тайлбарыг үзнэ үү */}
-      <SignUp appearance={{ elements: { socialButtonsRoot: { display: "none" }, dividerRow: { display: "none" } } }} />
+      {/* Google-ээр бүртгүүлэх: lib/sign-in.ts (GOOGLE_SIGN_IN) */}
+      <SignInPanel mode="sign-up" />
     </div>
   );
 }

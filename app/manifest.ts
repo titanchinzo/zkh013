@@ -17,7 +17,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/app-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/app-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/app-icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      // Android дүрсийг дугуй, дөрвөлжин г.м хэлбэрээр тасалдаг — тэмдэг аюулгүй хүрээнд, бараан дэвсгэртэй
+      { src: "/app-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

@@ -36,6 +36,7 @@ import { AlarmBanner, AlarmScreen, AlarmTest } from "@/components/app/alarm";
 import { AndroidAppSection, rememberAndroidApp } from "@/components/app/android-app";
 import { ANDROID_APP } from "@/lib/android-app";
 import { DESKTOP_APP } from "@/lib/desktop-app";
+import { DesktopBrowserSignIn } from "@/components/app/desktop-login";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { clearChatHistory } from "@/lib/chat-store";
@@ -48,9 +49,14 @@ type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
 // alarm — хүлээн аваагүй улаан мэдээлэл (түгжээтэй үед дохио өгөхөд)
 type LockState = "off" | "setup" | "locked" | "open" | "reset";
 type DeviceKind = "phone" | "computer";
+type Profile = { rank: string; name: string; position: string; phone: string };
+
 type DeviceInfo = {
   signedIn: boolean;
   direct: boolean;
+  // Хүний нөөцөд бүртгэлтэй бол (маягт асуухгүй), админ/хүний нөөцийн компьютер шууд идэвхжих эсэх
+  profile?: Profile | null;
+  selfApprove?: boolean;
   kind: DeviceKind;
   device: { status: DeviceStatus; rank: string; name: string; kind?: DeviceKind } | null;
   lock: LockState | null;
@@ -286,7 +292,17 @@ export function AlertApp() {
                 : `Хүний нөөц энэ ${computer ? "компьютерийн" : "утасны"} хүсэлтийг татгалзсан.`}
             </p>
           )}
-          {info.signedIn ? <RequestForm direct={info.direct} computer={computer} onSent={load} /> : <SignInPrompt computer={computer} />}
+          {info.signedIn ? (
+            <RequestForm
+              direct={info.direct}
+              computer={computer}
+              profile={info.profile ?? null}
+              selfApprove={info.selfApprove === true}
+              onSent={load}
+            />
+          ) : (
+            <SignInPrompt computer={computer} />
+          )}
         </>
       )}
     </div>
@@ -306,6 +322,7 @@ function SignInPrompt({ computer }: { computer: boolean }) {
           : "Зарлан мэдээллийг авахын тулд и-мэйлээрээ нэвтэрч, энэ утсаа бүртгүүлнэ. "}
         Хүний нөөц зөвшөөрсний дараа ашиглана.
       </p>
+      {computer && <DesktopBrowserSignIn />}
       <Link href="/sign-in?redirect_url=/app" className={`${button} flex items-center justify-center`}>
         Нэвтрэх
       </Link>
@@ -335,7 +352,19 @@ function ProfileFields({ person }: { person?: Partial<Person> }) {
   );
 }
 
-function RequestForm({ direct, computer, onSent }: { direct: boolean; computer: boolean; onSent: () => void }) {
+function RequestForm({
+  direct,
+  computer,
+  profile,
+  selfApprove,
+  onSent,
+}: {
+  direct: boolean;
+  computer: boolean;
+  profile: Profile | null;
+  selfApprove: boolean;
+  onSent: () => void;
+}) {
   const install = useInstall();
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -345,10 +374,11 @@ function RequestForm({ direct, computer, onSent }: { direct: boolean; computer: 
     e.preventDefault();
     setSending(true);
     setError("");
+    // Хүний нөөцөд бүртгэлтэй бол хоосон — сервер бүртгэлийнх нь мэдээллийг авна
     const res = await fetch("/api/app/device", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
+      body: JSON.stringify(profile ? {} : Object.fromEntries(new FormData(e.currentTarget))),
     });
     setSending(false);
     if (!res.ok) {
@@ -381,14 +411,23 @@ function RequestForm({ direct, computer, onSent }: { direct: boolean; computer: 
       <p className="text-sm text-muted-foreground">
         {direct
           ? "Таныг урьсан тул бүртгэл тань шууд идэвхжинэ. "
-          : "Хүний нөөц зөвшөөрсний дараа ашиглана. "}
+          : selfApprove
+            ? "Та хүний нөөцийн эрхтэй тул энэ компьютер шууд идэвхжинэ. "
+            : "Хүний нөөц зөвшөөрсний дараа ашиглана. "}
         Нэг хүн нэг утас, нэг компьютерээр ашиглана — солих, гээх үед хүний нөөцөөс дахин зөвшөөрөл авна.
       </p>
       <form onSubmit={submit} className="space-y-3">
-        <ProfileFields />
+        {profile ? (
+          <p className="rounded-md border border-border px-3 py-2 text-sm text-foreground">
+            {[profile.rank, profile.name].filter(Boolean).join(" ")}
+            {profile.phone && <span className="text-muted-foreground"> · {profile.phone}</span>}
+          </p>
+        ) : (
+          <ProfileFields />
+        )}
         {error && <p className="text-sm text-red-400">{error}</p>}
         <button type="submit" disabled={sending} className={button}>
-          {sending ? "Илгээж байна..." : direct ? "Бүртгэл үүсгэх" : "Хүсэлт илгээх"}
+          {sending ? "Илгээж байна..." : direct ? "Бүртгэл үүсгэх" : selfApprove ? "Идэвхжүүлэх" : "Хүсэлт илгээх"}
         </button>
       </form>
     </Card>

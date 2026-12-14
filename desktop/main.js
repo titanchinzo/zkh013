@@ -1,11 +1,14 @@
 // «013 анги» компьютерийн апп (Windows, Ubuntu). Сайтын /app-ыг (утасны аппын адил) өөрийн цонхонд нээнэ — сайт
 // шинэчлэгдэхэд апп ч шинэчлэгдэнэ. Энэ бүрхүүл зөвхөн: цонх, tray (хаахад далд орно), компьютер асахад нээгдэх,
-// серверээс мэдэгдэл авах (/api/app/events — Electron-д Web Push байхгүй), шинэ хувилбар гарсныг мэдэгдэх.
+// серверээс мэдэгдэл авах (/api/app/events — Electron-д Web Push байхгүй), шинэ хувилбар гарсныг мэдэгдэх, үндсэн
+// хөтчөөр нэвтрэх (Google өөрийн нэвтрэлтийг аппын цонхонд хориглодог).
 // Сайт өөрөө хүний нөөцийн зөвшөөрөл, PIN түгжээ, чатыг хариуцна (app/api/app/*).
 "use strict";
 
-const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, net, powerMonitor, screen, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, powerMonitor, screen, session, shell } = require("electron");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -15,6 +18,8 @@ const TITLE = "013 анги";
 // Сервер энэ тэмдгээр компьютерийн аппыг танина (lib/device.ts DESKTOP_APP_MARK)
 const MARK = `zkh013-desktop/${app.getVersion()}`;
 const ICON = path.join(__dirname, "build", "icon.png");
+// Windows-ийн tray 16px (өндөр нягтралтай дэлгэцэд tray@2x.png-г Electron өөрөө авна)
+const TRAY_ICON = path.join(__dirname, "build", "tray.png");
 // Компьютер асахад tray-д далд нээгдэнэ
 const HIDDEN = process.argv.includes("--hidden");
 const UPDATE_CHECK_MS = 6 * 60 * 60_000;
@@ -313,7 +318,10 @@ function trayMenu() {
 }
 
 function createTray() {
-  const image = nativeImage.createFromPath(ICON).resize({ width: process.platform === "win32" ? 16 : 24 });
+  const image =
+    process.platform === "win32"
+      ? nativeImage.createFromPath(TRAY_ICON)
+      : nativeImage.createFromPath(ICON).resize({ width: 24, quality: "best" });
   tray = new Tray(image);
   tray.setToolTip(TITLE);
   tray.setContextMenu(trayMenu());
@@ -497,6 +505,69 @@ async function checkUpdate() {
   } catch {}
 }
 
+// --- Хөтчөөр нэвтрэх ---
+// Апп 127.0.0.1 дээр түр хүлээж авагч нээгээд үндсэн хөтөчид /desktop-login?port=&state=-ийг нээнэ. Тэнд нэвтэрсэн
+// (Google, и-мэйл) хүн «Апп-д нэвтрэх» дарахад сайт нэг удаагийн тасалбарыг (Clerk sign-in token, 2 минут) хөтчөөр
+// дамжуулан зөвхөн энэ компьютерийн 127.0.0.1 руу буцаана — өөр компьютерт очихгүй. state нь энэ хүлээлтийнх
+// мөн эсэхийг шалгана. Апп тасалбараар /sign-in?__clerk_ticket=-ээр нэвтэрнэ.
+
+const BROWSER_SIGN_IN_MS = 10 * 60_000;
+let browserSignIn = null;
+
+function stopBrowserSignIn() {
+  if (!browserSignIn) return;
+  clearTimeout(browserSignIn.timer);
+  browserSignIn.server.close();
+  browserSignIn.server.closeAllConnections();
+  browserSignIn = null;
+}
+
+function signInPage(title, text) {
+  return `<!doctype html><html lang="mn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0f0a;color:#e5e7eb;
+font-family:system-ui,sans-serif}main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.25rem}p{color:#9ca3af}</style>
+</head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
+}
+
+async function startBrowserSignIn() {
+  stopBrowserSignIn();
+  const state = crypto.randomBytes(32).toString("base64url");
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    if (req.method !== "GET" || url.pathname !== "/signed-in") {
+      res.writeHead(404).end();
+      return;
+    }
+    const got = Buffer.from(url.searchParams.get("state") || "");
+    const ticket = url.searchParams.get("ticket") || "";
+    const ok =
+      got.length === state.length && crypto.timingSafeEqual(got, Buffer.from(state)) && /^[\w.-]{20,4096}$/.test(ticket);
+    res.writeHead(ok ? 200 : 400, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    });
+    res.end(
+      ok
+        ? signInPage("Нэвтэрлээ", "«013 анги» апп руугаа буцна уу — энэ хуудсыг хааж болно.")
+        : signInPage("Амжилтгүй", "Холбоос хуучирсан байна. Апп дээрх «Хөтчөөр нэвтрэх» товчийг дахин дарна уу.")
+    );
+    if (!ok) return;
+    stopBrowserSignIn();
+    debug("browser sign-in: ticket received");
+    showWindow(`/sign-in?__clerk_ticket=${encodeURIComponent(ticket)}&redirect_url=${encodeURIComponent("/app?tab=chat")}`);
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  browserSignIn = { server, timer: setTimeout(stopBrowserSignIn, BROWSER_SIGN_IN_MS) };
+  const { port } = server.address();
+  debug("browser sign-in: waiting on port", port);
+  await shell.openExternal(`${ORIGIN}/desktop-login?port=${port}&state=${state}`);
+  return true;
+}
+
 // --- Эхлэл ---
 
 function start() {
@@ -510,6 +581,19 @@ function start() {
     callback(allowed.has(permission) && inside(details.requestingUrl || ""));
   });
   ses.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && inside(origin || ""));
+  // Зөвхөн өөрийн сайтын хуудаснаас (нэвтрэх хуудас, апп)
+  ipcMain.handle("browser-sign-in", (event) => {
+    let from = "";
+    try {
+      from = new URL(event.senderFrame?.url || "").origin;
+    } catch {}
+    if (from !== originUrl.origin) return false;
+    return startBrowserSignIn().catch((err) => {
+      debug("browser sign-in failed:", err?.message);
+      stopBrowserSignIn();
+      return false;
+    });
+  });
 
   // Анх суулгахад компьютер асахад нээгдэхээр тохируулна (tray-с унтрааж болно)
   if (readSettings().autostart === undefined && app.isPackaged && !process.env.ZKH_DESKTOP_DATA) setAutostart(true);
