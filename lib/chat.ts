@@ -30,8 +30,11 @@ type Me = {
   seesAllPhones?: boolean;
 };
 
-/** Энэ утсаар чат ашиглаж буй хүн, эсвэл хариулах алдаа */
-export async function getChatUser(): Promise<{ me: string; person: Me } | { error: NextResponse }> {
+/**
+ * Энэ утсаар (компьютероор) чат ашиглаж буй хүн, эсвэл хариулах алдаа. device — энэ төхөөрөмжийн id: нэг хүний утас,
+ * компьютер тус бүр зурвасаа авна (lib/chat-delivery.ts).
+ */
+export async function getChatUser(): Promise<{ me: string; device: string; person: Me } | { error: NextResponse }> {
   const device = await getApprovedDevice();
   if (!device) {
     return { error: NextResponse.json({ error: "Энэ утсыг хүний нөөц зөвшөөрөөгүй байна" }, { status: 403 }) };
@@ -42,7 +45,7 @@ export async function getChatUser(): Promise<{ me: string; person: Me } | { erro
   if (!person) {
     return { error: NextResponse.json({ error: "Таны алба хаагчийн бүртгэл идэвхгүй байна" }, { status: 403 }) };
   }
-  return { me: device.userId, person };
+  return { me: device.userId, device: String(device._id), person };
 }
 
 /** Хүн бүрийн зөвшөөрөгдсөн утас хамгийн сүүлд хандсан цаг. userIds өгөөгүй бол бүх хүнийх */

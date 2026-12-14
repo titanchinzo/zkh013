@@ -32,13 +32,16 @@ export async function GET() {
   if (!isHrRole((await getActor())?.role ?? null)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   await connectToDatabase();
 
-  const [alerts, offIds, devices] = await Promise.all([
+  const [alerts, offIds, approved] = await Promise.all([
     Alert.find(notExpired()).sort({ startsAt: -1, createdAt: -1 }).limit(50).lean<AlertDoc[]>(),
     alarmOffUsers(),
     Device.find({ status: "approved" })
-      .select("userId name rank phone label")
+      .sort({ kind: 1 })
+      .select("userId name rank phone label kind")
       .lean<{ userId: string; name: string; rank: string; phone?: string; label: string }[]>(),
   ]);
+  // Хүн бүр нэг удаа (утас, компьютер хоёулаа байж болно — мэдээлэл аль алинд нь очно)
+  const devices = [...new Map(approved.map((d) => [d.userId, d])).values()];
   const people = await Personnel.find({ userId: { $in: devices.map((d) => d.userId) } })
     .select("rank name userId phone")
     .lean<{ rank: string; name: string; userId: string; phone?: string }[]>();

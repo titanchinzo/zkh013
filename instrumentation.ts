@@ -10,7 +10,12 @@ export async function register() {
     const { startChatFileSweeper } = await import("./lib/chat-files");
     startChatFileSweeper();
     const { migrateLegacyChat } = await import("./lib/chat-migrate");
-    migrateLegacyChat().catch((err) => console.error("[chat] хуучин чатыг цэвэрлэж чадсангүй:", err));
+    const { migrateChatDelivery, startChatSettler } = await import("./lib/chat-delivery");
+    // Чат хүний бүх төхөөрөмжид (утас, компьютер) очдог болсон — өмнөх зурвасуудыг шилжүүлж, цаг тутам цэвэрлэнэ
+    migrateLegacyChat()
+      .then(migrateChatDelivery)
+      .catch((err) => console.error("[chat] хуучин чатыг цэвэрлэж чадсангүй:", err));
+    startChatSettler();
     // Удирдлагатай өмнө бичилцсэн хүмүүс чатаа үргэлжлүүлнэ (давхардуулахгүй тул асах бүрд)
     const { rememberConversations } = await import("./lib/chat-access");
     rememberConversations().catch((err) => console.error("[chat] удирдлагын өмнөх чатыг бүртгэж чадсангүй:", err));

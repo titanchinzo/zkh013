@@ -19,7 +19,15 @@ type PersonDoc = {
   active: boolean;
   hidePhone?: boolean;
 };
-type PendingDoc = { _id: string; count: number; text: string; file?: { name: string } | null; ephemeral?: boolean; at: Date };
+type PendingDoc = {
+  _id: string;
+  count: number;
+  text: string;
+  file?: { name: string } | null;
+  ephemeral?: boolean;
+  at: Date;
+  mine: boolean;
+};
 type GroupPendingDoc = { sender: string; text: string; file?: { name: string; type?: string } | null; createdAt: Date };
 
 /**
@@ -35,20 +43,29 @@ type GroupPendingDoc = { sender: string; text: string; file?: { name: string; ty
 export async function GET(req: NextRequest) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person } = auth;
+  const { me, device, person } = auth;
 
-  // Надад ирсэн, хараахан уншаагүй зурвасууд — илгээгч бүрээр
+  // Энэ төхөөрөмж хараахан аваагүй зурвасууд — хүн бүрээр: надад ирсэн, мөн миний өөр төхөөрөмжөөс илгээсэн (нууцаас
+  // бусад). count — уншаагүй (миний аль ч төхөөрөмж аваагүй) нь; сүүлийн зурвас нь жагсаалтад харагдана.
   const pending = await ChatMessage.aggregate<PendingDoc>([
-    { $match: { recipient: me } },
+    {
+      $match: {
+        gotBy: { $ne: device },
+        $or: [{ recipient: me }, { sender: me, recipient: { $type: "string" }, ephemeral: { $ne: true } }],
+      },
+    },
     { $sort: { _id: -1 } },
     {
       $group: {
-        _id: "$sender",
-        count: { $sum: 1 },
+        _id: { $cond: [{ $eq: ["$sender", me] }, "$recipient", "$sender"] },
+        count: {
+          $sum: { $cond: [{ $and: [{ $eq: ["$recipient", me] }, { $eq: [{ $ifNull: ["$readAt", null] }, null] }] }, 1, 0] },
+        },
         text: { $first: "$text" },
         file: { $first: "$file" },
         ephemeral: { $first: "$ephemeral" },
         at: { $first: "$createdAt" },
+        mine: { $first: { $eq: ["$sender", me] } },
       },
     },
   ]);
@@ -105,15 +122,18 @@ export async function GET(req: NextRequest) {
         canMessage: Boolean(person?.active) && !shut.has(id),
         ...(leadOf.has(id) ? { lead: leadOf.get(id) } : {}),
         // Нууц зурвасын текстийг жагсаалтад харуулахгүй, файлыг нэрээр нь
-        pending: waiting ? { count: waiting.count, text: previewText(waiting).slice(0, 200), at: waiting.at } : null,
+        pending: waiting
+          ? { count: waiting.count, text: previewText(waiting).slice(0, 200), at: waiting.at, ...(waiting.mine ? { mine: true } : {}) }
+          : null,
       },
     ];
   });
 
-  const removed = await ChatDeletion.find({ recipient: me })
-    .select("sender messageId group")
+  // Энэ төхөөрөмж хараахан арилгаагүй устгасан зурвасууд: бусдынх, мөн миний өөр төхөөрөмжөөс устгасан миний (mine)
+  const removed = await ChatDeletion.find({ recipient: me, doneBy: { $ne: device } })
+    .select("sender messageId group peer")
     .limit(1000)
-    .lean<{ sender: string; messageId: string; group?: string }[]>();
+    .lean<{ sender: string; messageId: string; group?: string; peer?: string }[]>();
 
   const labelOf = new Map((group?.members ?? []).map((m) => [m.userId, memberLabel(m)]));
   const latest = groupPending[0];
@@ -135,6 +155,11 @@ export async function GET(req: NextRequest) {
             : null,
         }
       : null,
-    removed: removed.map((r) => ({ sender: r.sender, id: r.messageId, ...(r.group ? { group: r.group } : {}) })),
+    removed: removed.map((r) => ({
+      sender: r.sender,
+      id: r.messageId,
+      ...(r.group ? { group: r.group } : {}),
+      ...(r.sender === me ? { mine: true, ...(r.peer ? { peer: r.peer } : {}) } : {}),
+    })),
   });
 }

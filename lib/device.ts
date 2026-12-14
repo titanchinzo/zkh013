@@ -13,6 +13,22 @@ const MAX_AGE = 400 * 24 * 60 * 60;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+// --- Төхөөрөмжийн төрөл: утас эсвэл компьютер ---
+// Хүн бүр нэг утас, нэг компьютертэй байж болно (шинийг зөвшөөрөхөд зөвхөн ижил төрлийн хуучин нь хүчингүй болно).
+export type DeviceKind = "phone" | "computer";
+
+/** Компьютерийн апп (desktop/, Electron) user-agent-даа нэмдэг тэмдэг: "… zkh013-desktop/1.0.0" */
+export const DESKTOP_APP_MARK = "zkh013-desktop";
+
+/** Бүртгүүлж буй хөтчийн төрөл — утасны (Android, iPhone, iPad) бус бүх хөтөч компьютер */
+export function deviceKind(userAgent: string | null): DeviceKind {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent ?? "") ? "phone" : "computer";
+}
+
+/** Тухайн төрлийн төхөөрөмжүүд (kind-гүй хуучин бичлэгүүд утас) — Mongo-гийн шүүлт */
+export const kindFilter = (kind: DeviceKind | string | null | undefined) =>
+  kind === "computer" ? { kind: "computer" } : { kind: { $ne: "computer" } };
+
 export function newDeviceToken() {
   const token = randomBytes(32).toString("base64url");
   return { token, tokenHash: hashToken(token) };
@@ -48,17 +64,34 @@ const SEEN_WRITE_MS = 10_000;
 const UNLOCK_COOKIE = "zkh_unlock";
 const UNLOCK_IDLE_MS = 3 * 60_000;
 
-export type LockState = "off" | "setup" | "locked" | "open";
+// reset — компьютерийн PIN-ийг олон удаа буруу оруулсан: и-мэйлээр дахин нэвтэрч шинэ PIN тохируулна
+export type LockState = "off" | "setup" | "reset" | "locked" | "open";
 
-type LockFields = { lock?: unknown; unlockHash?: string | null; unlockedUntil?: Date | null };
+type LockFields = {
+  kind?: string | null;
+  lock?: unknown;
+  pin?: { hash?: string | null } | null;
+  pinReset?: Date | null;
+  unlockHash?: string | null;
+  unlockedUntil?: Date | null;
+};
+
+/** Түгжээ тайлаагүй (аппын API хаалттай) төлөв */
+export const isClosedLock = (state: LockState) => state === "setup" || state === "reset" || state === "locked";
 
 /** Зөвхөн хөгжүүлэлтийн туршилтад (next dev) түгжээг унтраах — production-д хэзээ ч үгүй */
 const lockDisabled = () => process.env.NODE_ENV !== "production" && process.env.ZKH_APP_LOCK === "off";
 
-/** Энэ утасны түгжээний төлөв: тохируулаагүй (setup), түгжээтэй (locked), тайлсан (open) */
+/**
+ * Энэ төхөөрөмжийн түгжээний төлөв: тохируулаагүй (setup), түгжээтэй (locked), тайлсан (open). Утас — WebAuthn
+ * (Device.lock), компьютер — аппын PIN (Device.pin); компьютерт мөн reset (PIN-ийг олон удаа буруу оруулсан).
+ */
 export async function lockStateOf(device: LockFields): Promise<LockState> {
   if (lockDisabled()) return "off";
-  if (!device.lock) return "setup";
+  if (device.kind === "computer") {
+    if (device.pinReset) return "reset";
+    if (!device.pin?.hash) return "setup";
+  } else if (!device.lock) return "setup";
   const token = (await cookies()).get(UNLOCK_COOKIE)?.value;
   const open =
     Boolean(token && device.unlockHash && hashToken(token) === device.unlockHash) &&
@@ -95,8 +128,7 @@ export async function revokeUnlock(deviceId: unknown) {
 export async function peekApprovedDevice() {
   const current = await getCurrentDevice();
   if (current?.device.status !== "approved") return null;
-  const lock = await lockStateOf(current.device);
-  return lock === "setup" || lock === "locked" ? null : current.device;
+  return isClosedLock(await lockStateOf(current.device)) ? null : current.device;
 }
 
 /**
@@ -108,7 +140,7 @@ export async function getApprovedDevice() {
   if (current?.device.status !== "approved") return null;
   const { device, token } = current;
   const lock = await lockStateOf(device);
-  if (lock === "setup" || lock === "locked") return null;
+  if (isClosedLock(lock)) return null;
   const now = new Date();
   if (!device.lastSeenAt || now.getTime() - device.lastSeenAt.getTime() > SEEN_WRITE_MS) {
     device.lastSeenAt = now;
@@ -133,7 +165,7 @@ export async function markDeviceAway(onlineMs: number) {
   return current.device.userId as string;
 }
 
-/** Хүний нөөцөд харуулах товч нэр: "iPhone · Safari", "Android · Chrome" */
+/** Хүний нөөцөд харуулах товч нэр: "iPhone · Safari", "Android · Chrome", "Windows · Компьютерийн апп" */
 export function deviceLabel(userAgent: string | null) {
   const ua = userAgent ?? "";
   const os = /iPhone|iPad|iPod/.test(ua)
@@ -144,7 +176,10 @@ export function deviceLabel(userAgent: string | null) {
         ? "Windows"
         : /Mac OS X/.test(ua)
           ? "Mac"
-          : "Бусад";
+          : /Linux|X11/.test(ua)
+            ? "Linux"
+            : "Бусад";
+  if (ua.includes(DESKTOP_APP_MARK)) return `${os} · Компьютерийн апп`;
   const browser = /EdgA?\//.test(ua)
     ? "Edge"
     : /SamsungBrowser/.test(ua)

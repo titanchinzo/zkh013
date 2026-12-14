@@ -3,6 +3,7 @@ import webpush, { WebPushError } from "web-push";
 import Device from "@/lib/models/Device";
 import type { AlertLevel } from "@/lib/hr";
 import { SITE_URL } from "@/lib/site";
+import { emitToDesktops } from "@/lib/desktop-events";
 
 // Утас руу мэдэгдэл (Web Push). Хөтчийн өөрийн push үйлчилгээгээр (Google, Apple, Mozilla) үнэгүй очно.
 // VAPID түлхүүрийг .env.local-д: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (npx web-push generate-vapid-keys).
@@ -48,7 +49,8 @@ function configure() {
 }
 
 /**
- * Зөвшөөрөгдсөн, мэдэгдэл асаасан утсууд руу илгээнэ (userIds өгвөл зөвхөн тэдгээр хүмүүсийн утас руу).
+ * Зөвшөөрөгдсөн, мэдэгдэл асаасан утсууд руу илгээнэ (userIds өгвөл зөвхөн тэдгээр хүмүүсийн утас руу). Мөн
+ * компьютерийн апп нээлттэй (холбогдсон) компьютерт ижил мэдэгдэл очно (lib/desktop-events.ts).
  * badges — хүн бүрийн аппын дүрс дээрх тоо (бүлгийн чат: хүн бүрд өөр); өгвөл payload.badge-ийг орлоно.
  * exclude — эдгээр хүмүүст илгээхгүй; ttl — утас холбогдоогүй бол мэдэгдэл хэдэн секунд хүлээх.
  * Хүчингүй болсон захиалгыг (утаснаас аппыг устгасан г.м) арилгана. Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй.
@@ -59,6 +61,8 @@ export async function pushToDevices(
   badges?: Map<string, number>,
   { exclude, ttl = 24 * 60 * 60 }: { exclude?: string[]; ttl?: number } = {}
 ) {
+  const dataFor = (userId: string) => ({ url: "/app", ...payload, ...(badges?.has(userId) ? { badge: badges.get(userId) } : {}) });
+  emitToDesktops(dataFor, userIds, exclude);
   if (!configure()) return { sent: 0, failed: 0 };
   const devices = await Device.find({
     status: "approved",
@@ -70,8 +74,7 @@ export async function pushToDevices(
     .select("userId push")
     .lean<{ _id: unknown; userId: string; push: webpush.PushSubscription }[]>();
 
-  const bodyFor = (userId: string) =>
-    JSON.stringify({ url: "/app", ...payload, ...(badges?.has(userId) ? { badge: badges.get(userId) } : {}) });
+  const bodyFor = (userId: string) => JSON.stringify(dataFor(userId));
   const results = await Promise.allSettled(
     devices.map((d) => webpush.sendNotification(d.push, bodyFor(d.userId), { TTL: ttl, urgency: "high" }))
   );

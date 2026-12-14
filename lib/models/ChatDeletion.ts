@@ -4,6 +4,8 @@ import { Schema, model, models, type InferSchemaType } from "mongoose";
 // түүнийг өөрийн түүхээс арилгаад баталгаажуулмагц (POST /api/app/chat/removed) энэ тэмдэглэл устна. Зөвхөн id
 // хадгална (зурвасын агуулга биш); хүлээн авагч жилийн турш аппаа нээгээгүй бол өөрөө устна.
 // group — бүлгийн чатын зурвас байсан бол тэр бүлгийн id (гишүүн бүрд нэг тэмдэглэл).
+// Олон төхөөрөмж: doneBy — түүхээсээ арилгасан төхөөрөмжүүд; хүлээн авагчийн бүх төхөөрөмж арилгамагц устна. Илгээгчийн
+// өөрийн бусад төхөөрөмжид (тэнд ч «миний зурвас» болж хадгалагдсан) recipient = sender, peer — нөгөө хүн.
 const KEEP_DAYS = 365;
 const ChatDeletionSchema = new Schema(
   {
@@ -11,6 +13,8 @@ const ChatDeletionSchema = new Schema(
     recipient: { type: String, required: true },
     messageId: { type: String, required: true },
     group: { type: String },
+    peer: { type: String },
+    doneBy: { type: [String], default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

@@ -12,25 +12,44 @@ import { allowSend, approvedLastSeen, getChatUser, isOnline, isUserId, isViewing
 import { chatAccess, CLOSED_ERROR, CLOSED_STATUS, rememberPair } from "@/lib/chat-access";
 import { fileExpiry, isUploaded } from "@/lib/chat-files";
 import { unreadTotal } from "@/lib/chat-group";
+import { ephemeralGoneBefore, settleDeletions, settlePair } from "@/lib/chat-delivery";
 import { deletePrivateFile } from "@/lib/storage";
 
 type Params = { params: Promise<{ userId: string }> };
-type MessageDoc = { _id: unknown; sender: string; text: string; file?: ChatFileMeta; ephemeral?: boolean; createdAt: Date };
+type MessageDoc = {
+  _id: unknown;
+  sender: string;
+  text: string;
+  file?: ChatFileMeta;
+  ephemeral?: boolean;
+  readAt?: Date | null;
+  createdAt: Date;
+};
 
 const NOT_FOUND = { error: "Хэрэглэгч олдсонгүй" };
 
+// Нууц зурвасыг хүлээн авагчийн өөр төхөөрөмж аль хэдийн уншсан бол тэр цагаас (readAt, мс) 2 минут тоолно
 const toClient = (me: string) => (m: MessageDoc) => ({
   id: String(m._id),
   text: m.text ?? "",
   mine: m.sender === me,
   at: m.createdAt,
   ...(m.file ? { file: m.file } : {}),
-  ...(m.ephemeral ? { ephemeral: true } : {}),
+  ...(m.ephemeral ? { ephemeral: true, ...(m.readAt ? { readAt: new Date(m.readAt).getTime() } : {}) } : {}),
+});
+
+/** Хоёр хүний хоорондох зурвасууд (хоёр чиглэлд) */
+const pairOf = (me: string, other: string) => ({
+  $or: [
+    { recipient: me, sender: other },
+    { recipient: other, sender: me },
+  ],
 });
 
 /**
- * Тухайн хүнтэй хийх чат: тэр хүнээс ирсэн, хараахан уншаагүй зурвасууд. Чатын түүх серверт үлддэггүй — утас
- * зурвасыг өөртөө хадгалаад ?ack=<сүүлийн id>-аар мэдэгдэхэд тэр хүртэлх зурвасуудыг серверээс устгана.
+ * Тухайн хүнтэй хийх чат: энэ төхөөрөмж хараахан аваагүй зурвасууд — тэр хүнээс ирсэн, мөн миний өөр төхөөрөмжөөс
+ * (утас ↔ компьютер) илгээсэн (нууцаас бусад). Чатын түүх серверт үлддэггүй — төхөөрөмж зурвасыг өөртөө хадгалаад
+ * ?ack=<сүүлийн id>-аар мэдэгдэнэ; тэр хүртэлх зурвас хамаарах бүх төхөөрөмжид хүрмэгц серверээс устна.
  * unreadFrom — миний илгээснээс нөгөө хүн хараахан уншаагүй хамгийн эртний зурвас (түүнээс өмнөх нь уншигдсан).
  * readUpTo — нөгөө хүн миний зурвасыг хэзээ хүртэл уншсан («Уншаад 2 минутад устах» зурвасыг хоёр утас устгахад).
  * files — бидний хооронд илгээсэн файлуудын төлөв (татаж авсан эсэх).
@@ -41,25 +60,39 @@ const toClient = (me: string) => (m: MessageDoc) => ({
 export async function GET(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person: mine } = auth;
+  const { me, device, person: mine } = auth;
   const { userId: other } = await params;
   if (!isUserId(other) || other === me) return NextResponse.json(NOT_FOUND, { status: 404 });
+  const pair = pairOf(me, other);
 
   const ack = req.nextUrl.searchParams.get("ack");
   if (ack && isValidObjectId(ack)) {
-    const { deletedCount } = await ChatMessage.deleteMany({ recipient: me, sender: other, _id: { $lte: ack } });
-    if (deletedCount) {
+    const upTo = { _id: { $lte: ack } };
+    await ChatMessage.updateMany({ $and: [pair, upTo, { gotBy: { $ne: device } }] }, { $addToSet: { gotBy: device } });
+    const read = await ChatMessage.updateMany({ recipient: me, sender: other, ...upTo, readAt: null }, { $set: { readAt: new Date() } });
+    if (read.modifiedCount) {
       await ChatReceipt.updateOne({ reader: me, sender: other }, { $set: { upTo: ack, at: new Date() } }, { upsert: true });
     }
+    await settlePair(me, other);
   }
 
-  const [person, seen, incoming, myUnread, receipt, files, removed] = await Promise.all([
+  const [person, seen, incoming, myUnread, receipt, files, removed, retracted] = await Promise.all([
     Personnel.findOne({ userId: other })
       .select("rank name position group photo active hidePhone")
       .lean<{ rank: string; name: string; position: string; group?: string; photo?: string; active: boolean; hidePhone?: boolean }>(),
     approvedLastSeen([other]),
-    ChatMessage.find({ recipient: me, sender: other }).sort({ _id: 1 }).limit(200).lean<MessageDoc[]>(),
-    ChatMessage.findOne({ recipient: other, sender: me }).sort({ _id: 1 }).select("_id").lean<{ _id: unknown }>(),
+    // Миний нууц зурвас өөрийн бусад төхөөрөмжид очихгүй; уншаад 2 минут өнгөрсөн нууц зурвас хаана ч очихгүй
+    ChatMessage.find({
+      $and: [
+        pair,
+        { gotBy: { $ne: device } },
+        { $nor: [{ ephemeral: true, sender: me }, { ephemeral: true, readAt: { $lt: ephemeralGoneBefore() } }] },
+      ],
+    })
+      .sort({ _id: 1 })
+      .limit(200)
+      .lean<MessageDoc[]>(),
+    ChatMessage.findOne({ recipient: other, sender: me, readAt: null }).sort({ _id: 1 }).select("_id").lean<{ _id: unknown }>(),
     ChatReceipt.findOne({ reader: other, sender: me }).select("upTo at").lean<{ upTo: string; at: Date }>(),
     ChatFile.find({
       $or: [
@@ -69,10 +102,18 @@ export async function GET(req: NextRequest, { params }: Params) {
       status: { $ne: "uploading" },
       expiresAt: { $gt: new Date() },
     })
-      .select("status")
-      .lean<{ _id: unknown; status: string }[]>(),
+      .select("sender status gotBy downloadedAt")
+      .lean<{ _id: unknown; sender: string; status: string; gotBy?: string[]; downloadedAt?: Date | null }[]>(),
     // group: null — бүлгийн чатын устгалыг энд биш (бүлгийн чат өөрөө авна)
-    ChatDeletion.find({ recipient: me, sender: other, group: null }).select("messageId").limit(500).lean<{ messageId: string }[]>(),
+    ChatDeletion.find({ recipient: me, sender: other, group: null, doneBy: { $ne: device } })
+      .select("messageId")
+      .limit(500)
+      .lean<{ messageId: string }[]>(),
+    // Миний өөр төхөөрөмжөөс «хоёулангаас устгасан» миний зурвасууд — энэ төхөөрөмжөөс ч арилна
+    ChatDeletion.find({ recipient: me, sender: me, peer: other, doneBy: { $ne: device } })
+      .select("messageId")
+      .limit(500)
+      .lean<{ messageId: string }[]>(),
   ]);
   if (!person && !incoming.length) return NextResponse.json(NOT_FOUND, { status: 404 });
   markViewing(me, other);
@@ -96,8 +137,16 @@ export async function GET(req: NextRequest, { params }: Params) {
     messages: incoming.map(toClient(me)),
     unreadFrom: myUnread ? String(myUnread._id) : null,
     readUpTo: receipt ? { id: receipt.upTo, at: receipt.at } : null,
-    files: files.map((f) => ({ id: String(f._id), status: f.status })),
+    // Илгээгчид: хүлээн авагч анх татмагц; хүлээн авагчийн төхөөрөмжид: өөрөө татмагц «татаж авсан»
+    files: files.map((f) => ({
+      id: String(f._id),
+      status:
+        f.status === "downloaded" || (f.sender === me ? Boolean(f.downloadedAt) : Boolean(f.gotBy?.includes(device)))
+          ? "downloaded"
+          : "ready",
+    })),
     removed: removed.map((r) => r.messageId),
+    retracted: retracted.map((r) => r.messageId),
   });
 }
 
@@ -109,7 +158,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 export async function DELETE(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person: sender } = auth;
+  const { me, device, person: sender } = auth;
   const { userId: other } = await params;
   if (!isUserId(other) || other === me) return NextResponse.json(NOT_FOUND, { status: 404 });
 
@@ -127,17 +176,30 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const file = await ChatFile.findOneAndDelete({ _id: fileId, sender: me, recipient: other }).select("_id").lean();
     if (file) await deletePrivateFile(String(fileId));
   }
-  // Хүлээн авагчийн утас энэ зурвасыг аль хэдийн авсан байж болно — тэр утас дараа нь өөрөө арилгана
-  await ChatDeletion.updateOne(
-    { recipient: other, sender: me, messageId: id },
-    { $setOnInsert: { recipient: other, sender: me, messageId: id } },
-    { upsert: true }
-  );
+  // Хүлээн авагчийн төхөөрөмжүүд энэ зурвасыг аль хэдийн авсан байж болно — тэд дараа нь өөрсдөө арилгана. Миний
+  // бусад төхөөрөмж (утас ↔ компьютер) ч өөрийн хуулбараа арилгана.
+  await ChatDeletion.bulkWrite([
+    {
+      updateOne: {
+        filter: { recipient: other, sender: me, messageId: id },
+        update: { $setOnInsert: { recipient: other, sender: me, messageId: id } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { recipient: me, sender: me, messageId: id },
+        update: { $setOnInsert: { recipient: me, sender: me, messageId: id, peer: other }, $addToSet: { doneBy: device } },
+        upsert: true,
+      },
+    },
+  ]);
+  await settleDeletions(me);
 
   // Уншаагүй зурвасын мэдэгдэлд энэ зурвасын текст харагдаж байж болно — дараагийн уншаагүй зурвасаар солино
-  if (waiting && !isViewing(other, me)) {
+  if (waiting && !waiting.readAt && !isViewing(other, me)) {
     after(async () => {
-      const latest = await ChatMessage.findOne({ recipient: other, sender: me }).sort({ _id: -1 }).lean<MessageDoc>();
+      const latest = await ChatMessage.findOne({ recipient: other, sender: me, readAt: null }).sort({ _id: -1 }).lean<MessageDoc>();
       if (latest && String(latest._id) > id) return; // мэдэгдэлд илүү шинэ зурвас харагдаж байна
       const preview = latest ? previewText(latest) : "Зурвасаа устгасан";
       await pushToDevices(
@@ -168,7 +230,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 export async function POST(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person: sender } = auth;
+  const { me, device, person: sender } = auth;
   const { userId: other } = await params;
   if (!isUserId(other) || other === me) return NextResponse.json(NOT_FOUND, { status: 404 });
 
@@ -200,7 +262,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     file = { id: fileId, name: doc.name, size: doc.size, type: doc.type };
   }
 
-  const message = await ChatMessage.create({ sender: me, recipient: other, text, file, ephemeral });
+  // Илгээсэн төхөөрөмж зурвасаа өөрөө хадгалсан — бусад нь (хүлээн авагчийн, миний өөр төхөөрөмж) авна
+  const message = await ChatMessage.create({ sender: me, recipient: other, text, file, ephemeral, gotBy: [device] });
   if (access.leaders) await rememberPair(me, other);
 
   after(async () => {

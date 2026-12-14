@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { BellRing, CalendarCheck, Siren, Smartphone } from "lucide-react";
+import { BellRing, CalendarCheck, Download, Laptop, Siren, Smartphone } from "lucide-react";
 import { DownloadSection } from "@/components/app/download-section";
 import { ANDROID_APP } from "@/lib/android-app";
+import { DESKTOP_APP } from "@/lib/desktop-app";
 
 export const metadata: Metadata = {
   title: "Апп татах",
-  description: "Зэвсэгт хүчний 013 дугаар ангийн алба хаагчдын «Зарлан мэдээлэх» апп — утсандаа суулгах заавар.",
+  description: "Зэвсэгт хүчний 013 дугаар ангийн алба хаагчдын «Зарлан мэдээлэх» апп — утас, компьютерт суулгах заавар.",
   alternates: { canonical: "/download" },
 };
 
@@ -28,6 +29,63 @@ const AFTER_INSTALL = [
   "Хүний нөөц таны утсыг зөвшөөрнө.",
   "Апп дээрх «Мэдэгдэл асаах» товчийг дарна.",
 ];
+
+const DESKTOP_STEPS = [
+  "Суулгасан «013 анги» аппаа нээж, и-мэйлээрээ нэвтэрнэ.",
+  "«Компьютерээ бүртгүүлэх» хэсэгт мэдээллээ бичээд «Хүсэлт илгээх» дарна.",
+  "Хүний нөөц таны компьютерийг зөвшөөрнө.",
+  "Энэ компьютер дээрх аппаа хамгаалах 6 оронтой PIN тохируулна.",
+];
+
+const downloadButton =
+  "flex h-12 items-center justify-center gap-2 rounded-md bg-primary px-4 font-semibold text-primary-foreground";
+
+/** Компьютерийн апп (Windows, Ubuntu) — суулгах файлыг серверт байршуулсны дараа (lib/desktop-app.ts released) */
+function ComputerSection() {
+  return (
+    <section id="computer" className="scroll-mt-6 space-y-4 rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center gap-3">
+        <Laptop className="size-6 text-primary" aria-hidden />
+        <div>
+          <h2 className="font-bold text-foreground">Компьютерийн апп</h2>
+          <p className="text-xs text-muted-foreground">Windows 10, 11 · Ubuntu 22.04, 24.04 · хувилбар {DESKTOP_APP.version}</p>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Алба хаагчид хоорондоо компьютерээсээ чатлана: зурвас, файл утас, компьютер хоёуланд тань ирнэ. Апп хаалттай ч
+        (цагны дэргэдэх дүрс) зарлан мэдээлэл, шинэ зурвасын мэдэгдэл ирнэ.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <a href={DESKTOP_APP.windows} download className={downloadButton}>
+          <Download className="size-4" aria-hidden />
+          Windows-д татах (.exe)
+        </a>
+        <a href={DESKTOP_APP.linux} download className={downloadButton}>
+          <Download className="size-4" aria-hidden />
+          Ubuntu-д татах (.deb)
+        </a>
+      </div>
+      <div className="space-y-2 text-sm text-muted-foreground">
+        <p>
+          <b className="text-foreground">Windows:</b> татсан файлаа нээнэ. «Windows protected your PC» гэж гарвал{" "}
+          <b className="text-foreground">More info</b> → <b className="text-foreground">Run anyway</b> дарна. Админы эрх
+          хэрэггүй.
+        </p>
+        <p>
+          <b className="text-foreground">Ubuntu:</b> Downloads хавтсандаа Terminal нээгээд:
+        </p>
+        <pre className="overflow-x-auto rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground">
+          sudo apt install ./{DESKTOP_APP.linux.split("/").pop()}
+        </pre>
+      </div>
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+        {DESKTOP_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
 
 // Алба хаагчдад зориулсан аппыг татах хуудас — сайтын цэсний «Апп татах»-аас орно
 export default function DownloadPage() {
@@ -88,9 +146,11 @@ export default function DownloadPage() {
             ))}
           </ol>
           <p className="text-sm text-muted-foreground">
-            Нэг хүн нэг л утсаар ашиглана. Утсаа солих, гээх үед хүний нөөцөд хандана.
+            Нэг хүн нэг утас, нэг компьютер ашиглана. Солих, гээх үед хүний нөөцөд хандана.
           </p>
         </section>
+
+        {DESKTOP_APP.released && <ComputerSection />}
       </div>
     </main>
   );

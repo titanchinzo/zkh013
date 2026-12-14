@@ -4,7 +4,16 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
-import { deviceLabel, getCurrentDevice, lockStateOf, newDeviceToken, setDeviceCookie } from "@/lib/device";
+import {
+  deviceKind,
+  deviceLabel,
+  getCurrentDevice,
+  kindFilter,
+  lockStateOf,
+  newDeviceToken,
+  setDeviceCookie,
+  type DeviceKind,
+} from "@/lib/device";
 import { notifyDeviceRequest } from "@/lib/device-notify";
 import { pendingRedAlert } from "@/lib/alerts";
 import { parsePersonnel } from "@/lib/hr";
@@ -15,13 +24,14 @@ type Fields = { rank?: string; name?: string; position?: string; phone?: string 
 
 /**
  * Урилгаар орж ирсэн (эсвэл админ нэмсэн) хүний АНХНЫ утас хүний нөөцийн зөвшөөрөлгүй шууд идэвхжинэ.
- * Утсаа солих, гээсэн бол дараагийн утсыг хүний нөөц зөвшөөрнө.
+ * Утсаа солих, гээсэн бол дараагийн утсыг, компьютерийг үргэлж хүний нөөц зөвшөөрнө.
  */
-async function directTrust(user: ClerkUser) {
+async function directTrust(user: ClerkUser, kind: DeviceKind) {
+  if (kind === "computer") return null;
   const trust = trustOf(user);
   if (!trust) return null;
   await connectToDatabase();
-  return (await Device.exists({ userId: user.id })) ? null : trust;
+  return (await Device.exists({ userId: user.id, ...kindFilter("phone") })) ? null : trust;
 }
 
 /**
@@ -73,14 +83,16 @@ async function linkPersonnel(userId: string, fields: Fields, trust: { invitedBy:
  * Апп нээх бүрд, хүсэлт хүлээж буй утас 10 секунд тутам асуудаг тул Clerk-ээс хэрэглэгчийн мэдээллийг зөвхөн
  * бүртгэлгүй утсанд (урилгатай эсэхийг мэдэхэд) л татна.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const [{ userId }, current] = await Promise.all([auth(), getCurrentDevice()]);
   const d = current?.device;
   const user = userId && !d ? await currentUser() : null;
   return NextResponse.json({
     signedIn: Boolean(userId),
-    direct: user ? Boolean(await directTrust(user)) : false,
-    device: d ? { status: d.status, rank: d.rank, name: d.name, position: d.position, label: d.label } : null,
+    direct: user ? Boolean(await directTrust(user, deviceKind(req.headers.get("user-agent")))) : false,
+    // kind — утас эсвэл компьютер (компьютерийн апп түгжээ нь PIN); бүртгэлгүй бол энэ хөтчийн төрөл
+    kind: d?.kind ?? deviceKind(req.headers.get("user-agent")),
+    device: d ? { status: d.status, rank: d.rank, name: d.name, position: d.position, label: d.label, kind: d.kind ?? "phone" } : null,
     lock: d?.status === "approved" ? await lockStateOf(d) : null,
     alarm: d?.status === "approved" ? await pendingRedAlert(d.userId) : null,
   });
@@ -102,13 +114,16 @@ export async function POST(req: NextRequest) {
   }
 
   await connectToDatabase();
-  const direct = await directTrust(user);
+  const ua = req.headers.get("user-agent");
+  const kind = deviceKind(ua);
+  const direct = await directTrust(user, kind);
   const { token, tokenHash } = newDeviceToken();
   const device = {
     ...parsed.value,
     userId: user.id,
     email: user.primaryEmailAddress?.emailAddress ?? "",
-    label: deviceLabel(req.headers.get("user-agent")),
+    label: deviceLabel(ua),
+    kind,
     tokenHash,
   };
 
@@ -119,11 +134,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: "approved" }, { status: 201 });
   }
 
-  // Нэг хүн нэг л хүлээгдэж буй хүсэлттэй байна — шинэ утаснаас дахин илгээвэл хуучныг нь орлоно
-  await Device.deleteMany({ userId: user.id, status: "pending" });
+  // Нэг хүн төрөл бүрд (утас, компьютер) нэг л хүлээгдэж буй хүсэлттэй — шинэ утаснаас дахин илгээвэл хуучныг нь орлоно
+  await Device.deleteMany({ userId: user.id, status: "pending", ...kindFilter(kind) });
   await Device.create(device);
   await setDeviceCookie(token);
   // Хүний нөөц, админуудын утсанд мэдэгдэнэ — зөвшөөрөл хүлээж буй хүн удаан хүлээхгүй
-  after(() => notifyDeviceRequest({ userId: user.id, ...parsed.value }));
+  after(() => notifyDeviceRequest({ userId: user.id, kind, ...parsed.value }));
   return NextResponse.json({ status: "pending" }, { status: 201 });
 }

@@ -5,9 +5,9 @@ import { connectToDatabase } from "@/lib/mongodb";
 import ChatDeletion from "@/lib/models/ChatDeletion";
 import ChatMessage from "@/lib/models/ChatMessage";
 import DayRecord from "@/lib/models/DayRecord";
-import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getCurrentRole } from "@/lib/auth-role";
+import { revokeDevices } from "@/lib/device-decision";
 import { isHrRole } from "@/lib/roles";
 import { parsePersonnel } from "@/lib/hr";
 import { deleteFile } from "@/lib/storage";
@@ -81,10 +81,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   );
   if (userId) {
     const decidedBy = (await auth()).userId ?? "";
-    await Device.updateMany(
-      { userId, status: { $in: ["approved", "pending"] } },
-      { $set: { status: "revoked", decidedBy, decidedAt: new Date() }, $unset: { push: 1 } }
-    );
+    await revokeDevices({ userId, status: { $in: ["approved", "pending"] } }, { decidedBy, decidedAt: new Date() });
     await ChatMessage.deleteMany({ recipient: userId });
     await ChatDeletion.deleteMany({ recipient: userId });
     await ChatPermit.deleteMany({ $or: [{ a: userId }, { b: userId }] });

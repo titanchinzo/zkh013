@@ -1,11 +1,15 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
 import { PERSONNEL_LIMITS } from "@/lib/hr";
 
-// Зарлан мэдээллийн апп суулгасан утас. Хүн бүр нэг л зөвшөөрөгдсөн утастай — шинэ утас, гээсэн утсыг
-// хүний нөөц шийднэ. Утсыг httpOnly cookie-д хадгалсан нууц тэмдэгтээр (энд зөвхөн hash нь) таньна.
+// Зарлан мэдээллийн апп суулгасан утас эсвэл компьютер. Хүн бүр нэг зөвшөөрөгдсөн утас, нэг зөвшөөрөгдсөн компьютертэй
+// байж болно — шинэ утас (компьютер), гээсэн утсыг хүний нөөц шийднэ. Төхөөрөмжийг httpOnly cookie-д хадгалсан нууц
+// тэмдэгтээр (энд зөвхөн hash нь) таньна.
 const DeviceSchema = new Schema(
   {
     userId: { type: String, required: true },
+    // phone — утас (түгжээ нь WebAuthn); computer — Windows, Ubuntu компьютер (компьютерийн апп эсвэл хөтөч, түгжээ нь
+    // аппын PIN). Бүртгүүлэх үеийн хөтчөөр (user-agent) тогтооно (lib/device.ts deviceKind). Хуучин бичлэгүүд — утас.
+    kind: { type: String, enum: ["phone", "computer"], default: "phone" },
     email: { type: String, default: "" },
     // Хүсэлт илгээхдээ бичсэн мэдээлэл — хүний нөөц алба хаагчтай тулгаж зөвшөөрнө
     rank: { type: String, default: "", maxlength: PERSONNEL_LIMITS.rank },
@@ -50,6 +54,22 @@ const DeviceSchema = new Schema(
       ),
       default: undefined,
     },
+    // Компьютерийн апп түгжээ — 6 оронтой PIN-ийн scrypt hash (PIN өөрөө хадгалагдахгүй). failures — дараалсан буруу
+    // оролдлого; PIN_ATTEMPTS хүрмэгц PIN устаж pinReset (тэр цаг) тэмдэглэгдэнэ: хүн и-мэйлээрээ шинээр (тэр цагаас
+    // хойш) нэвтэрч байж шинэ PIN тохируулна.
+    pin: {
+      type: new Schema(
+        {
+          hash: { type: String, required: true },
+          salt: { type: String, required: true },
+          failures: { type: Number, default: 0 },
+          setAt: { type: Date, default: Date.now },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    pinReset: { type: Date },
     // Нэг удаагийн WebAuthn challenge (тохируулах эсвэл тайлах үед)
     lockChallenge: { type: String },
     lockChallengeAt: { type: Date },

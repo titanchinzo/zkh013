@@ -16,6 +16,7 @@ type PendingDoc = {
   position: string;
   phone?: string;
   label: string;
+  kind?: string;
   createdAt: Date;
 };
 type PersonDoc = {
@@ -41,7 +42,7 @@ export async function GET() {
 
   const pending = await Device.find({ status: "pending" })
     .sort({ createdAt: 1 })
-    .select("userId email rank name position phone label createdAt")
+    .select("userId email rank name position phone label kind createdAt")
     .lean<PendingDoc[]>();
   if (!pending.length) return NextResponse.json({ requests: [], personnel: [], groups: [] });
 
@@ -76,6 +77,7 @@ export async function GET() {
         position: d.position,
         phone: d.phone ?? "",
         label: d.label,
+        kind: d.kind === "computer" ? "computer" : "phone",
         createdAt: d.createdAt,
         suggestedId: match?.person._id ?? null,
         why: match?.why ?? null,

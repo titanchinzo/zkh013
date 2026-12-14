@@ -18,6 +18,8 @@ type Request = {
   position: string;
   phone: string;
   label: string;
+  // Компьютер бүртгүүлэх хүсэлт (хүн бүр нэг утас, нэг компьютертэй байж болно)
+  kind?: "phone" | "computer";
   createdAt: string;
   suggestedId: string | null;
   why: string | null;
@@ -93,6 +95,7 @@ export function DeviceRequests({ onCount, onChange }: { onCount: (count: number)
                 {[r.position, formatPhone(r.phone), r.email].filter(Boolean).join(" · ")}
               </p>
               <p className="text-xs text-muted-foreground">
+                {r.kind === "computer" && <span className="font-semibold text-primary">Компьютер · </span>}
                 {r.label} · {formatDateTime(r.createdAt)}
               </p>
               <p className={`text-xs ${r.suggestedId ? "text-primary" : "text-muted-foreground"}`}>

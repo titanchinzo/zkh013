@@ -30,23 +30,29 @@ import { Directory } from "@/components/app/directory";
 import { DeviceRequests } from "@/components/app/device-requests";
 import { AlertManager, DutyManager, HrTools, MANAGE_VIEWS, ReadinessManager, type ManageView } from "@/components/app/manage";
 import { IphoneBypassSection, type BypassInfo } from "@/components/app/iphone-bypass";
-import { LOCK_EVENT, LockScreen, inLockCeremony } from "@/components/app/app-lock";
+import { LOCK_EVENT, LockScreen, PinLockScreen, inLockCeremony } from "@/components/app/app-lock";
+import { desktopApp, onAppMessage } from "@/lib/desktop-client";
 import { AlarmBanner, AlarmScreen, AlarmTest } from "@/components/app/alarm";
 import { AndroidAppSection, rememberAndroidApp } from "@/components/app/android-app";
 import { ANDROID_APP } from "@/lib/android-app";
+import { DESKTOP_APP } from "@/lib/desktop-app";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { clearChatHistory } from "@/lib/chat-store";
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
 // direct — урилгаар орж ирсэн тул бүртгэл хүний нөөцийн зөвшөөрөлгүй шууд идэвхжинэ
-// lock — зөвшөөрөгдсөн утасны апп түгжээ: setup (тохируулаагүй), locked, open (сервер дээр тайлсан), off (туршилтад)
+// lock — зөвшөөрөгдсөн төхөөрөмжийн апп түгжээ: setup (тохируулаагүй), locked, open (сервер дээр тайлсан), off (туршилтад),
+// reset (компьютерийн PIN-ийг 5 удаа буруу оруулсан — и-мэйлээр нэвтэрч шинэ PIN тохируулна)
+// kind — утас эсвэл компьютер: компьютерийн түгжээ нь PIN (хурууны хээ, царай байхгүй)
 // alarm — хүлээн аваагүй улаан мэдээлэл (түгжээтэй үед дохио өгөхөд)
-type LockState = "off" | "setup" | "locked" | "open";
+type LockState = "off" | "setup" | "locked" | "open" | "reset";
+type DeviceKind = "phone" | "computer";
 type DeviceInfo = {
   signedIn: boolean;
   direct: boolean;
-  device: { status: DeviceStatus; rank: string; name: string } | null;
+  kind: DeviceKind;
+  device: { status: DeviceStatus; rank: string; name: string; kind?: DeviceKind } | null;
   lock: LockState | null;
   alarm: { id: string; title: string } | null;
 };
@@ -132,6 +138,7 @@ export function AlertApp() {
             ? "training"
             : "home";
   const approved = info?.device?.status === "approved";
+  const computer = (info?.device?.kind ?? info?.kind) === "computer";
   // Апп нээх бүрд (энэ хуудас ачаалагдах, апп далд орж буцах бүрд) утасны түгжээгээр баталгаажуулна
   const [unlocked, setUnlocked] = useState(false);
   const lockState = info?.lock ?? null;
@@ -168,15 +175,15 @@ export function AlertApp() {
 
   // Улаан дохио ирэх, давтагдах бүрд (service worker мэдэгдэнэ) дахин дуугарна — «Дуу зогсоох» дарсан байсан ч
   const [ring, setRing] = useState(0);
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (e.data?.type !== "alarm") return;
-      setRing((n) => n + 1);
-      load();
-    };
-    navigator.serviceWorker?.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
-  }, [load]);
+  useEffect(
+    () =>
+      onAppMessage((data) => {
+        if (data?.type !== "alarm") return;
+        setRing((n) => n + 1);
+        load();
+      }),
+    [load]
+  );
 
   // Апп далд орох бүрд (өөр апп, дэлгэц унтрах) шууд түгжинэ — сервер дээр ч. Файл сонгох, баталгаажуулах цонх
   // нээгдэхэд түгжихгүй. Чат зэрэг нь 403 авбал (түгжигдсэн) LOCK_EVENT-ээр мэдэгдэнэ.
@@ -231,12 +238,22 @@ export function AlertApp() {
       ) : locked ? (
         <>
           {info.alarm && <AlarmBanner key={`${info.alarm.id}-${ring}`} title={info.alarm.title} />}
-          <LockScreen
-            key={lockState === "setup" ? "setup" : "locked"}
-            mode={lockState === "setup" ? "setup" : "locked"}
-            name={[info.device?.rank, info.device?.name].filter(Boolean).join(" ")}
-            onUnlocked={onUnlocked}
-          />
+          {computer ? (
+            <PinLockScreen
+              key={lockState === "setup" || lockState === "reset" ? lockState : "locked"}
+              mode={lockState === "setup" || lockState === "reset" ? lockState : "locked"}
+              name={[info.device?.rank, info.device?.name].filter(Boolean).join(" ")}
+              onUnlocked={onUnlocked}
+              onReset={load}
+            />
+          ) : (
+            <LockScreen
+              key={lockState === "setup" ? "setup" : "locked"}
+              mode={lockState === "setup" ? "setup" : "locked"}
+              name={[info.device?.rank, info.device?.name].filter(Boolean).join(" ")}
+              onUnlocked={onUnlocked}
+            />
+          )}
         </>
       ) : approved ? (
         <ApprovedView
@@ -254,7 +271,7 @@ export function AlertApp() {
         <Card>
           <p className="font-semibold text-foreground">Хүсэлт илгээгдсэн</p>
           <p className="text-sm text-muted-foreground">
-            Хүний нөөц энэ утсыг зөвшөөрмөгц апп өөрөө нээгдэнэ.
+            Хүний нөөц энэ {computer ? "компьютерийг" : "утсыг"} зөвшөөрмөгц апп өөрөө нээгдэнэ.
           </p>
           <button onClick={load} className={secondary}>
             Дахин шалгах
@@ -265,11 +282,11 @@ export function AlertApp() {
           {info.device && (
             <p className="text-sm text-red-400">
               {info.device.status === "revoked"
-                ? "Энэ утасны бүртгэлийг хүний нөөц хүчингүй болгосон."
-                : "Хүний нөөц энэ утасны хүсэлтийг татгалзсан."}
+                ? `Энэ ${computer ? "компьютерийн" : "утасны"} бүртгэлийг хүний нөөц хүчингүй болгосон.`
+                : `Хүний нөөц энэ ${computer ? "компьютерийн" : "утасны"} хүсэлтийг татгалзсан.`}
             </p>
           )}
-          {info.signedIn ? <RequestForm direct={info.direct} onSent={load} /> : <SignInPrompt />}
+          {info.signedIn ? <RequestForm direct={info.direct} computer={computer} onSent={load} /> : <SignInPrompt computer={computer} />}
         </>
       )}
     </div>
@@ -280,12 +297,14 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   return <section className={`rounded-xl border border-border bg-card p-4 space-y-3 ${className}`}>{children}</section>;
 }
 
-function SignInPrompt() {
+function SignInPrompt({ computer }: { computer: boolean }) {
   return (
     <Card>
       <p className="text-sm text-muted-foreground">
-        Зарлан мэдээллийг авахын тулд и-мэйлээрээ нэвтэрч, энэ утсаа бүртгүүлнэ. Хүний нөөц зөвшөөрсний дараа
-        ашиглана.
+        {computer
+          ? "Чат, зарлан мэдээллийг компьютер дээрээ авахын тулд и-мэйлээрээ нэвтэрч, энэ компьютерээ бүртгүүлнэ. "
+          : "Зарлан мэдээллийг авахын тулд и-мэйлээрээ нэвтэрч, энэ утсаа бүртгүүлнэ. "}
+        Хүний нөөц зөвшөөрсний дараа ашиглана.
       </p>
       <Link href="/sign-in?redirect_url=/app" className={`${button} flex items-center justify-center`}>
         Нэвтрэх
@@ -316,7 +335,7 @@ function ProfileFields({ person }: { person?: Partial<Person> }) {
   );
 }
 
-function RequestForm({ direct, onSent }: { direct: boolean; onSent: () => void }) {
+function RequestForm({ direct, computer, onSent }: { direct: boolean; computer: boolean; onSent: () => void }) {
   const install = useInstall();
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -356,12 +375,14 @@ function RequestForm({ direct, onSent }: { direct: boolean; onSent: () => void }
 
   return (
     <Card>
-      <p className="font-semibold text-foreground">{direct ? "Бүртгэл үүсгэх" : "Утсаа бүртгүүлэх"}</p>
+      <p className="font-semibold text-foreground">
+        {direct ? "Бүртгэл үүсгэх" : computer ? "Компьютерээ бүртгүүлэх" : "Утсаа бүртгүүлэх"}
+      </p>
       <p className="text-sm text-muted-foreground">
         {direct
           ? "Таныг урьсан тул бүртгэл тань шууд идэвхжинэ. "
           : "Хүний нөөц зөвшөөрсний дараа ашиглана. "}
-        Нэг хүн нэг л утсаар ашиглана — утсаа солих, гээх үед хүний нөөцөөс дахин зөвшөөрөл авна.
+        Нэг хүн нэг утас, нэг компьютерээр ашиглана — солих, гээх үед хүний нөөцөөс дахин зөвшөөрөл авна.
       </p>
       <form onSubmit={submit} className="space-y-3">
         <ProfileFields />
@@ -687,20 +708,19 @@ function ApprovedView({
     const onHidden = () => document.visibilityState === "hidden" && away();
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", away);
-    // Мэдэгдэл дарахад (апп нээлттэй үед) service worker тухайн хэсгийг нээлгэнэ
-    const onMessage = (e: MessageEvent) => {
-      const url = e.data?.type === "open" && typeof e.data.url === "string" ? e.data.url : "";
+    // Мэдэгдэл дарахад (апп нээлттэй үед) service worker эсвэл компьютерийн апп тухайн хэсгийг нээлгэнэ
+    const stop = onAppMessage((data) => {
+      const url = data?.type === "open" && typeof data.url === "string" ? data.url : "";
       if (!url.startsWith("/app")) return;
       if (url.includes("chat=") || url.includes("news=")) {
         pushed.current = true;
         window.history.pushState(null, "", url);
       } else window.history.replaceState(null, "", url);
-    };
-    navigator.serviceWorker?.addEventListener("message", onMessage);
+    });
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", away);
-      navigator.serviceWorker?.removeEventListener("message", onMessage);
+      stop();
     };
   }, []);
 
@@ -1065,7 +1085,9 @@ function usePush(enabled: boolean | null, onChange: () => void) {
   const [error, setError] = useState("");
 
   const check = useCallback(() => {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) setStatus("unsupported");
+    // Компьютерийн апп — мэдэгдлийг апп өөрөө сервертэй байнгын холболтоор авч харуулна (Web Push хэрэггүй)
+    if (desktopApp()) setStatus("on");
+    else if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) setStatus("unsupported");
     else if (Notification.permission === "denied") setStatus("denied");
     // Серверийн төлөв (feed) ирээгүй байна
     else if (enabled === null) return;
@@ -1182,7 +1204,22 @@ function PushToggle({ push, soundTest }: { push: PushState; soundTest: boolean }
 /** Суулгаагүй бол дээд хэсэгт: суулгах товч эсвэл заавар (дэлгэрэнгүйг /download-д) */
 function InstallHint() {
   const state = useInstall();
-  if (!state.ready || state.standalone || state.installed) return null;
+  if (!state.ready || state.standalone || state.installed || desktopApp()) return null;
+  // Компьютерийн хөтөч — Windows, Ubuntu-д зориулсан апп (чат, зарлан мэдээлэл)
+  if (DESKTOP_APP.released && !state.ios && !state.android) {
+    return (
+      <Card>
+        <p className="font-semibold text-foreground">Компьютер дээрээ апп суулгана</p>
+        <p className="text-sm text-muted-foreground">
+          Windows, Ubuntu-д зориулсан аппыг суулгаад, тэндээсээ нэвтэрч компьютерээ бүртгүүлнэ. Чат, мэдэгдэл компьютер
+          дээр тань ирнэ.
+        </p>
+        <Link href="/download#computer" className={`${button} flex items-center justify-center`}>
+          Компьютерийн апп татах
+        </Link>
+      </Card>
+    );
+  }
   return (
     <Card>
       <p className="font-semibold text-foreground">Эхлээд утсандаа суулгана</p>

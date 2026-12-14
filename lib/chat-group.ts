@@ -1,19 +1,17 @@
 import "server-only";
 import { isValidObjectId } from "mongoose";
-import ChatFile from "@/lib/models/ChatFile";
 import ChatMessage from "@/lib/models/ChatMessage";
 import Personnel from "@/lib/models/Personnel";
 import PersonnelGroup from "@/lib/models/PersonnelGroup";
 import { personnelLabel } from "@/lib/hr";
 import { isViewing } from "@/lib/chat";
-import { fileExpiry } from "@/lib/chat-files";
 import { groupChatId } from "@/lib/chat-shared";
 import { ensureGroups } from "@/lib/personnel-groups";
 import { pushToDevices } from "@/lib/push";
-import { deletePrivateFile } from "@/lib/storage";
 
 // Бүлгийн чат (сервер тал). Бүлэг бүр (PersonnelGroup) нэг чаттай; гишүүд нь тухайн бүлгийн идэвхтэй, аппаа
-// бүртгүүлсэн алба хаагчид. Зурвас бүх гишүүн уншмагц (readBy), файл бүх гишүүн татмагц (downloadedBy) серверээс устна.
+// бүртгүүлсэн алба хаагчид. Зурвас бүх гишүүн уншиж (readBy), бүх гишүүний бүх төхөөрөмжид хүрмэгц (gotBy), файл бүх
+// гишүүний төхөөрөмж татмагц серверээс устна (lib/chat-delivery.ts).
 
 export type GroupMember = { userId: string; rank: string; name: string; photo: string };
 export type ChatGroup = { id: string; name: string; members: GroupMember[] };
@@ -51,8 +49,9 @@ export const memberLabel = (m: { rank: string; name: string }) => personnelLabel
 /** Хүн бүрийн уншаагүй зурвасын тоо (хүний чат + өгсөн бүлгийн чат) — аппын дүрс дээрх тоонд */
 export async function unreadTotals(userIds: string[], groupId: string | null): Promise<Map<string, number>> {
   const totals = new Map(userIds.map((id) => [id, 0]));
+  // readAt: null — хүлээн авагчийн аль ч төхөөрөмж хараахан аваагүй (уншаагүй)
   const direct = await ChatMessage.aggregate<{ _id: string; n: number }>([
-    { $match: { recipient: { $in: userIds } } },
+    { $match: { recipient: { $in: userIds }, readAt: null } },
     { $group: { _id: "$recipient", n: { $sum: 1 } } },
   ]);
   for (const d of direct) totals.set(d._id, (totals.get(d._id) ?? 0) + d.n);
@@ -71,28 +70,6 @@ export async function unreadTotal(userId: string): Promise<number> {
   const person = await Personnel.findOne({ userId, active: true }).select("group").lean<{ group?: string }>();
   const group = await groupOf(person?.group);
   return (await unreadTotals([userId], group?.id ?? null)).get(userId) ?? 0;
-}
-
-/** Гишүүн бүлгийн файлыг татаж авсан (эсвэл татахаас татгалзсан). Бүх гишүүн татмагц серверээс устгана. */
-export async function markGroupDownload(fileId: string, me: string) {
-  const file = await ChatFile.findOneAndUpdate(
-    { _id: fileId, status: "ready" },
-    { $addToSet: { downloadedBy: me } },
-    { returnDocument: "after" }
-  )
-    .select("sender group downloadedBy")
-    .lean<{ sender: string; group?: string; downloadedBy?: string[] }>();
-  if (!file?.group) return;
-  const doc = await PersonnelGroup.findById(file.group).select("name").lean<{ name: string }>();
-  const members = doc ? await membersOf(doc.name) : [];
-  const got = new Set([file.sender, ...(file.downloadedBy ?? [])]);
-  if (members.every((m) => got.has(m.userId))) {
-    await ChatFile.updateOne(
-      { _id: fileId, status: "ready" },
-      { $set: { status: "downloaded", downloadedAt: new Date(), expiresAt: fileExpiry.downloaded() } }
-    );
-    await deletePrivateFile(fileId);
-  }
 }
 
 /**

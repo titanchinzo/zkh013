@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DESKTOP_APP } from "@/lib/desktop-app";
 
 // Апп суулгах: Android/компьютерийн Chrome, Edge — өөрийн суулгах цонхтой (beforeinstallprompt);
 // iPhone-д ийм цонх байхгүй тул Safari-гийн «Нүүр дэлгэцэнд нэмэх»-ийг алхам алхмаар заана.
@@ -109,8 +110,8 @@ export function InstallSteps({ state }: { state: InstallState }) {
   }
   return (
     <p className="text-sm text-muted-foreground">
-      Апп нь утсанд зориулагдсан. Утсаараа <b className="text-foreground">unit013.mn/download</b> хаягийг нээх эсвэл QR кодыг
-      уншуулна.
+      {DESKTOP_APP.released ? "Утсандаа суулгах бол утсаараа" : "Апп нь утсанд зориулагдсан. Утсаараа"}{" "}
+      <b className="text-foreground">unit013.mn/download</b> хаягийг нээх эсвэл QR кодыг уншуулна.
     </p>
   );
 }

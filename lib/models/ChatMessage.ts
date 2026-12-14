@@ -7,12 +7,17 @@ import { CHAT_LIMITS, CHAT_TTL_DAYS } from "@/lib/chat-shared";
 // устах зурвас.
 // Бүлгийн чатын зурвас: recipient-гүй, group (PersonnelGroup _id) + readBy — уншсан гишүүд (илгээгч эхнээсээ орно).
 // Бүлгийн бүх идэвхтэй, апптай гишүүн уншмагц серверээс устна.
+// Олон төхөөрөмж (утас, компьютер): gotBy — зурвасыг аль хэдийн авсан төхөөрөмжүүд (Device _id), readAt — хоёр хүний
+// чатын зурвасыг хүлээн авагчийн аль нэг төхөөрөмж анх авсан цаг («Уншсан»). Хамаарах бүх төхөөрөмж авмагц устна
+// (lib/chat-delivery.ts).
 const ChatMessageSchema = new Schema(
   {
     sender: { type: String, required: true },
     recipient: { type: String },
     group: { type: String },
     readBy: { type: [String], default: undefined },
+    gotBy: { type: [String], default: undefined },
+    readAt: { type: Date },
     text: { type: String, default: "", maxlength: CHAT_LIMITS.text },
     file: {
       type: new Schema(

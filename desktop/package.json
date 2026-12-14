@@ -1,0 +1,67 @@
+{
+  "name": "unit013-desktop",
+  "productName": "Unit013",
+  "version": "1.0.0",
+  "description": "013 анги — чат, зарлан мэдээлэл (Windows, Ubuntu)",
+  "homepage": "https://unit013.mn",
+  "author": "Unit013",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "unit013.desktop",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:deb": "electron-builder --linux dir --x64 && python build-deb.py"
+  },
+  "build": {
+    "appId": "mn.unit013.desktop",
+    "productName": "Unit013",
+    "executableName": "unit013",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "artifactName": "unit013-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "013 анги",
+      "uninstallDisplayName": "013 анги",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "build/installer.nsh",
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": "deb",
+      "icon": "build/icon.png",
+      "category": "Network",
+      "maintainer": "Unit013",
+      "synopsis": "013 анги — чат, зарлан мэдээлэл",
+      "artifactName": "unit013_${version}_amd64.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "013 анги",
+          "Comment": "Чат, зарлан мэдээлэл",
+          "StartupWMClass": "Unit013"
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

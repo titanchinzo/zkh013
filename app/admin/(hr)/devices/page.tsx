@@ -15,12 +15,14 @@ type DeviceRow = {
   position: string;
   phone?: string;
   label: string;
+  // Утас эсвэл компьютер — хүн бүр нэг утас, нэг компьютертэй байж болно (хуучин бичлэгт байхгүй — утас)
+  kind?: "phone" | "computer";
   status: "pending" | "approved" | "rejected" | "revoked";
   createdAt: string;
   decidedAt?: string;
   lastSeenAt?: string;
   pushEnabled?: boolean;
-  // Апп түгжээ (утасны хээ, царай, PIN) тохируулсан эсэх
+  // Апп түгжээ (утасны хээ, царай, PIN; компьютерт — аппын PIN) тохируулсан эсэх
   appLock?: boolean;
   // Android аппын хувилбар — суулгаагүй бол байхгүй
   apk?: number;
@@ -36,6 +38,10 @@ type Person = {
   userId?: string;
 };
 type Data = { pending: DeviceRow[]; approved: DeviceRow[]; history: DeviceRow[]; personnel: Person[]; groups: string[] };
+
+const isComputer = (d: { kind?: string }) => d.kind === "computer";
+// Компьютерийн апп мэдэгдлээ Web Push-оор биш, сервертэй байнгын холболтоор авдаг
+const desktopApp = (d: { label: string }) => d.label.includes("Компьютерийн апп");
 
 const smallButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border-border text-foreground";
 const dangerButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border-red-400/40 text-red-400";
@@ -71,7 +77,8 @@ export default function DevicesPage() {
   }
 
   function revoke(d: DeviceRow) {
-    if (!confirm(`${d.name}-ийн утсыг (${d.label}) хүчингүй болгох уу? Тэр утсанд зарлан мэдээлэл очихгүй болно.`)) return;
+    const what = isComputer(d) ? "компьютерийг" : "утсыг";
+    if (!confirm(`${d.name}-ийн ${what} (${d.label}) хүчингүй болгох уу? Тэнд зарлан мэдээлэл, чат очихгүй болно.`)) return;
     const signOut = confirm("Утсаа гээсэн бол: тэр хүнийг сайтын бүх нэвтрэлтээс мөн гаргах уу?");
     decide(d._id, { action: "revoke", signOut });
   }
@@ -118,7 +125,7 @@ export default function DevicesPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-bold text-foreground">Зөвшөөрөгдсөн утас ({data.approved.length})</h2>
+        <h2 className="font-bold text-foreground">Зөвшөөрөгдсөн утас, компьютер ({data.approved.length})</h2>
         {data.approved.length > 0 && (
           <div className="rounded-xl border border-border overflow-hidden">
             <table className="w-full text-sm">
@@ -141,6 +148,7 @@ export default function DevicesPage() {
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">
                       {d.label}
+                      {isComputer(d) && <div className="text-xs text-primary">Компьютер</div>}
                       {d.apk && (
                         <div className="text-xs text-primary" title="Утас дуугүй үед ч улаан дохио дуугарна">
                           Android апп
@@ -148,7 +156,15 @@ export default function DevicesPage() {
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      {d.pushEnabled ? <span className="text-primary">Асаалттай</span> : <span className="text-yellow-400">Асаагаагүй</span>}
+                      {d.pushEnabled ? (
+                        <span className="text-primary">Асаалттай</span>
+                      ) : desktopApp(d) ? (
+                        <span className="text-primary" title="Компьютерийн апп асаалттай үед мэдэгдэл очно">
+                          Аппаар
+                        </span>
+                      ) : (
+                        <span className="text-yellow-400">Асаагаагүй</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       {d.appLock ? (
@@ -213,6 +229,7 @@ function PendingRequest({
           {[device.position, formatPhone(device.phone), device.email].filter(Boolean).join(" · ")}
         </p>
         <p className="text-xs text-muted-foreground">
+          {isComputer(device) && <span className="font-semibold text-primary">Компьютер · </span>}
           {device.label} · {fmt(device.createdAt)}
         </p>
         <p className={`text-xs ${match ? "text-primary" : "text-muted-foreground"}`}>

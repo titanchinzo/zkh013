@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Компьютерийн апп (Electron, CommonJS) — өөрийн хавтас, багцтай
+    "desktop/**",
   ]),
 ]);
 

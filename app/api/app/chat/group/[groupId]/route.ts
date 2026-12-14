@@ -7,6 +7,7 @@ import { CHAT_LIMITS, groupChatId, previewText, type ChatFileMeta } from "@/lib/
 import { allowSend, approvedLastSeen, getChatUser, isOnline, markViewing } from "@/lib/chat";
 import { fileExpiry, isUploaded } from "@/lib/chat-files";
 import { loadGroup, memberLabel, notifyGroup, type ChatGroup } from "@/lib/chat-group";
+import { settleDeletions, settleGroup } from "@/lib/chat-delivery";
 import { deletePrivateFile } from "@/lib/storage";
 
 type Params = { params: Promise<{ groupId: string }> };
@@ -28,14 +29,15 @@ const toClient = (me: string, group: ChatGroup) => {
 };
 
 /**
- * Бүлгийн чат: бусад гишүүдийн илгээсэн, миний хараахан уншаагүй зурвасууд. ?ack=<сүүлийн id> — тэр хүртэлх зурвасыг
- * уншсан гэж тэмдэглэнэ (readBy); бүх гишүүн уншсан зурвас серверээс устна. unreadFrom — миний илгээснээс бүх гишүүн
- * хараахан уншаагүй хамгийн эртний зурвас; reads — миний хүлээгдэж буй зурвас бүрийг хэдэн гишүүн уншсан.
+ * Бүлгийн чат: энэ төхөөрөмж хараахан аваагүй зурвасууд (бусдынх, мөн миний өөр төхөөрөмжөөс илгээсэн). ?ack=<сүүлийн
+ * id> — тэр хүртэлх зурвасыг энэ төхөөрөмж авсан (gotBy), би уншсан (readBy) гэж тэмдэглэнэ; бүх гишүүн уншиж, бүх
+ * төхөөрөмжид хүрсэн зурвас серверээс устна. unreadFrom — миний илгээснээс бүх гишүүн хараахан уншаагүй хамгийн
+ * эртний зурвас; reads — миний хүлээгдэж буй зурвас бүрийг хэдэн гишүүн уншсан.
  */
 export async function GET(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me } = auth;
+  const { me, device } = auth;
   const { groupId } = await params;
   const group = await loadGroup(groupId, me);
   if (!group) return NextResponse.json(NOT_FOUND, { status: 404 });
@@ -44,23 +46,31 @@ export async function GET(req: NextRequest, { params }: Params) {
   const ack = req.nextUrl.searchParams.get("ack");
   if (ack && isValidObjectId(ack)) {
     const { modifiedCount } = await ChatMessage.updateMany(
-      { group: groupId, _id: { $lte: ack }, readBy: { $ne: me } },
-      { $addToSet: { readBy: me } }
+      { group: groupId, _id: { $lte: ack }, gotBy: { $ne: device } },
+      { $addToSet: { gotBy: device, readBy: me } }
     );
-    if (modifiedCount) await ChatMessage.deleteMany({ group: groupId, readBy: { $all: memberIds } });
+    if (modifiedCount) await settleGroup(groupId, memberIds);
   }
 
-  const [seen, incoming, mine, files, removed] = await Promise.all([
+  const [seen, incoming, mine, files, removed, retracted] = await Promise.all([
     approvedLastSeen(memberIds),
-    ChatMessage.find({ group: groupId, readBy: { $ne: me } }).sort({ _id: 1 }).limit(200).lean<MessageDoc[]>(),
+    ChatMessage.find({ group: groupId, gotBy: { $ne: device } }).sort({ _id: 1 }).limit(200).lean<MessageDoc[]>(),
     ChatMessage.find({ group: groupId, sender: me })
       .sort({ _id: 1 })
       .select("_id readBy")
       .lean<{ _id: unknown; readBy?: string[] }[]>(),
     ChatFile.find({ group: groupId, status: { $ne: "uploading" }, expiresAt: { $gt: new Date() } })
-      .select("sender status downloadedBy")
-      .lean<{ _id: unknown; sender: string; status: string; downloadedBy?: string[] }[]>(),
-    ChatDeletion.find({ recipient: me, group: groupId }).select("messageId").limit(500).lean<{ messageId: string }[]>(),
+      .select("sender status gotBy")
+      .lean<{ _id: unknown; sender: string; status: string; gotBy?: string[] }[]>(),
+    ChatDeletion.find({ recipient: me, group: groupId, sender: { $ne: me }, doneBy: { $ne: device } })
+      .select("messageId")
+      .limit(500)
+      .lean<{ messageId: string }[]>(),
+    // Миний өөр төхөөрөмжөөс «бүгдээс устгасан» миний зурвасууд
+    ChatDeletion.find({ recipient: me, group: groupId, sender: me, doneBy: { $ne: device } })
+      .select("messageId")
+      .limit(500)
+      .lean<{ messageId: string }[]>(),
   ]);
   markViewing(me, groupChatId(groupId));
 
@@ -78,10 +88,11 @@ export async function GET(req: NextRequest, { params }: Params) {
     reads: Object.fromEntries(mine.map((m) => [String(m._id), Math.max(0, (m.readBy?.length ?? 1) - 1)])),
     files: files.map((f) => ({
       id: String(f._id),
-      // Илгээгчид: бүх гишүүн татмагц; гишүүнд: өөрөө татмагц «татаж авсан»
-      status: f.status === "downloaded" || (f.sender !== me && f.downloadedBy?.includes(me)) ? "downloaded" : "ready",
+      // Илгээгчид: бүх гишүүн татмагц; гишүүнд: энэ төхөөрөмж татмагц «татаж авсан»
+      status: f.status === "downloaded" || (f.sender !== me && f.gotBy?.includes(device)) ? "downloaded" : "ready",
     })),
     removed: removed.map((r) => r.messageId),
+    retracted: retracted.map((r) => r.messageId),
   });
 }
 
@@ -89,7 +100,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 export async function POST(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person: sender } = auth;
+  const { me, device, person: sender } = auth;
   const { groupId } = await params;
   const group = await loadGroup(groupId, me);
   if (!group) return NextResponse.json(NOT_FOUND, { status: 404 });
@@ -114,7 +125,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     file = { id: fileId, name: doc.name, size: doc.size, type: doc.type };
   }
 
-  const message = await ChatMessage.create({ sender: me, group: groupId, text, file, readBy: [me] });
+  const message = await ChatMessage.create({ sender: me, group: groupId, text, file, readBy: [me], gotBy: [device] });
   after(() => notifyGroup(group, sender, `${memberLabel(sender)}: ${previewText({ text, file })}`));
   return NextResponse.json({ message: toClient(me, group)(message) }, { status: 201 });
 }
@@ -126,7 +137,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 export async function DELETE(req: NextRequest, { params }: Params) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
-  const { me, person: sender } = auth;
+  const { me, device, person: sender } = auth;
   const { groupId } = await params;
   const group = await loadGroup(groupId, me);
   if (!group) return NextResponse.json(NOT_FOUND, { status: 404 });
@@ -144,19 +155,26 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const file = await ChatFile.findOneAndDelete({ _id: fileId, sender: me, group: groupId }).select("_id").lean();
     if (file) await deletePrivateFile(String(fileId));
   }
-  // Утсандаа аль хэдийн авсан гишүүд дараа нь өөрсдөө арилгана — гишүүн бүрд нэг тэмдэглэл
+  // Утсандаа аль хэдийн авсан гишүүд дараа нь өөрсдөө арилгана — гишүүн бүрд нэг тэмдэглэл; миний бусад төхөөрөмж
+  // (утас ↔ компьютер) ч өөрийн хуулбараа арилгана
   const others = group.members.map((m) => m.userId).filter((userId) => userId !== me);
-  if (others.length) {
-    await ChatDeletion.bulkWrite(
-      others.map((recipient) => ({
-        updateOne: {
-          filter: { recipient, sender: me, messageId: id },
-          update: { $setOnInsert: { recipient, sender: me, messageId: id, group: groupId } },
-          upsert: true,
-        },
-      }))
-    );
-  }
+  await ChatDeletion.bulkWrite([
+    ...others.map((recipient) => ({
+      updateOne: {
+        filter: { recipient, sender: me, messageId: id },
+        update: { $setOnInsert: { recipient, sender: me, messageId: id, group: groupId } },
+        upsert: true,
+      },
+    })),
+    {
+      updateOne: {
+        filter: { recipient: me, sender: me, messageId: id },
+        update: { $setOnInsert: { recipient: me, sender: me, messageId: id, group: groupId }, $addToSet: { doneBy: device } },
+        upsert: true,
+      },
+    },
+  ]);
+  await settleDeletions(me);
 
   // Мэдэгдэлд энэ зурвасын текст харагдаж байж болно — сүүлийн зурвасаар дуугүй солино
   if (waiting) {

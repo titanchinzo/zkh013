@@ -37,7 +37,8 @@ export async function GET() {
 
   const [numbers, devices, groups] = await Promise.all([
     getBypassNumbers(),
-    Device.find({ status: "approved" })
+    // Зөвхөн утас — компьютерийн апп утас дуугүй үед дохио өгөх асуудалд хамаарахгүй
+    Device.find({ status: "approved", kind: { $ne: "computer" } })
       .select("userId rank name position phone label push.endpoint apk bypass lastSeenAt")
       .lean<DeviceDoc[]>(),
     listGroups(),

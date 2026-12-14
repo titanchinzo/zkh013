@@ -6,12 +6,15 @@ import { Schema, model, models, type InferSchemaType } from "mongoose";
 // lib/chat-files.ts цэвэрлэнэ.
 // Бүлгийн чатын файл: recipient-гүй, group (PersonnelGroup _id) + downloadedBy — татаж авсан гишүүд; бүх гишүүн татмагц
 // (эсвэл «Надаас устгах»-аар татгалзмагц) downloaded болж файл устна.
+// Олон төхөөрөмж: gotBy — татсан (эсвэл татгалзсан) төхөөрөмжүүд (Device _id); хүлээн авагч(ид)-ын бүх төхөөрөмж авмагц
+// файл устна, downloadedAt — хүний чатын файлыг анх татсан цаг (илгээгч «Татаж авсан» гэж харна). lib/chat-delivery.ts
 const ChatFileSchema = new Schema(
   {
     sender: { type: String, required: true },
     recipient: { type: String },
     group: { type: String },
     downloadedBy: { type: [String], default: undefined },
+    gotBy: { type: [String], default: undefined },
     name: { type: String, required: true, maxlength: 200 },
     size: { type: Number, required: true },
     type: { type: String, default: "", maxlength: 120 },

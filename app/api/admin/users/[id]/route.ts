@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
-import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getCurrentRole } from "@/lib/auth-role";
+import { revokeDevices as revokeWhere } from "@/lib/device-decision";
 
 /** Админ өөрийгөө хааж, устгаж чадахгүй */
 async function guard(params: Promise<{ id: string }>) {
@@ -19,10 +19,7 @@ async function guard(params: Promise<{ id: string }>) {
 /** Тэр хүний утсан дээрх аппыг хаана — хаагдсан, устгагдсан хүнд зарлан мэдээлэл очихгүй */
 async function revokeDevices(userId: string, decidedBy: string) {
   await connectToDatabase();
-  await Device.updateMany(
-    { userId, status: { $in: ["pending", "approved"] } },
-    { $set: { status: "revoked", decidedBy, decidedAt: new Date() }, $unset: { push: 1 } }
-  );
+  await revokeWhere({ userId, status: { $in: ["pending", "approved"] } }, { decidedBy, decidedAt: new Date() });
 }
 
 /** Хаах / нээх. body: { action: "ban" | "unban" } — хаагдсан хүн нэвтэрч чадахгүй, бүх нэвтрэлт нь дуусна */

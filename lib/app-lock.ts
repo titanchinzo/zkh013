@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -97,4 +98,37 @@ export async function verifyUnlock(
     requireUserVerification: true,
   });
   return result.verified ? result.authenticationInfo.newCounter : null;
+}
+
+// --- Компьютерийн апп түгжээ: 6 оронтой PIN ---
+// Windows, Ubuntu компьютерт утас шиг хурууны хээ, царайны түгжээ (WebAuthn platform) байхгүй тул компьютерийн аппыг
+// PIN-ээр нээнэ. Сервер зөвхөн scrypt hash-ийг хадгална. Дараалан PIN_ATTEMPTS удаа буруу оруулбал PIN устаж, хүн
+// и-мэйлээрээ дахин нэвтэрч (Clerk) шинэ PIN тохируулна — PIN-ийг таах боломжгүй.
+
+export const PIN_LENGTH = 6;
+export const PIN_ATTEMPTS = 5;
+
+const scryptAsync = (pin: string, salt: string) =>
+  new Promise<Buffer>((resolve, reject) => scrypt(pin, salt, 32, (err, key) => (err ? reject(err) : resolve(key))));
+
+/** 6 оронтой тоо эсэх */
+export const isPin = (value: unknown): value is string => typeof value === "string" && /^\d{6}$/.test(value);
+
+/** Хэт амархан таагдах PIN: бүгд ижил (000000), дараалсан (123456, 654321) */
+export function weakPin(pin: string) {
+  if (/^(\d)\1+$/.test(pin)) return true;
+  const digits = [...pin].map(Number);
+  const steps = new Set(digits.slice(1).map((d, i) => (d - digits[i] + 10) % 10));
+  return steps.size === 1 && (steps.has(1) || steps.has(9));
+}
+
+export async function hashPin(pin: string) {
+  const salt = randomBytes(16).toString("base64");
+  return { hash: (await scryptAsync(pin, salt)).toString("base64"), salt };
+}
+
+export async function checkPin(pin: string, stored: { hash: string; salt: string }) {
+  const expected = Buffer.from(stored.hash, "base64");
+  const actual = await scryptAsync(pin, stored.salt);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }

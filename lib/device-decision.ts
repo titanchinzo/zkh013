@@ -1,9 +1,25 @@
 import "server-only";
+import { after } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
+import { kindFilter } from "@/lib/device";
+import { dropDesktopDevices } from "@/lib/desktop-events";
+import { settleChat } from "@/lib/chat-delivery";
+
+/**
+ * Шүүлтэд тохирох төхөөрөмжүүдийг хүчингүй болгоно (мэдэгдэл нь ч зогсоно). Компьютерийн аппын мэдэгдлийн холболтыг
+ * тасалж, тэдгээрийг хүлээж серверт үлдсэн чатын зурвас, файлыг (хариуны дараа) цэвэрлэнэ. Route handler-аас дуудна.
+ */
+export async function revokeDevices(filter: Record<string, unknown>, stamp: { decidedBy: string; decidedAt: Date }) {
+  const ids = (await Device.find(filter).select("_id").lean<{ _id: unknown }[]>()).map((d) => String(d._id));
+  if (!ids.length) return;
+  await Device.updateMany({ _id: { $in: ids } }, { $set: { status: "revoked", ...stamp }, $unset: { push: 1 } });
+  dropDesktopDevices(ids);
+  after(() => settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err)));
+}
 
 // Утасны хүсэлтийн шийдвэр (хүний нөөц, админ) — сайтын «Утасны бүртгэл» хуудас болон утсан дээрх апп хоёулаа ашиглана.
 
@@ -20,9 +36,9 @@ export type DecisionResult = { ok: true } | { ok: false; status: number; error: 
 const fail = (status: number, error: string): DecisionResult => ({ ok: false, status, error });
 
 /**
- * Утасны хүсэлтийг шийднэ.
- * - approve: personnelId — холбох алба хаагч, "new" бол хүсэлтэд бичсэн мэдээллээр шинээр бүртгэнэ. Хүн бүр нэг л
- *   утастай: тэр хүний өмнөх зөвшөөрөгдсөн утас хүчингүй болно.
+ * Утасны (компьютерийн) хүсэлтийг шийднэ.
+ * - approve: personnelId — холбох алба хаагч, "new" бол хүсэлтэд бичсэн мэдээллээр шинээр бүртгэнэ. Хүн бүр нэг утас,
+ *   нэг компьютертэй: тэр хүний өмнөх зөвшөөрөгдсөн ижил төрлийн төхөөрөмж хүчингүй болно.
  * - reject: хүсэлтийг татгалзана.
  * - revoke: гээсэн/солисон утас. signOut: true бол тэр хүнийг бүх төхөөрөмжөөс сайтаас гаргана.
  * decidedBy — шийдсэн хүний Clerk userId.
@@ -69,16 +85,17 @@ export async function decideDevice(id: string, decision: DeviceDecision, decided
     } else {
       return fail(400, "Алба хаагчийг сонгоно уу");
     }
-    await Device.updateMany(
-      { userId: device.userId, status: "approved", _id: { $ne: device._id } },
-      { $set: { status: "revoked", ...stamp }, $unset: { push: 1 } }
-    );
+    await revokeDevices({ userId: device.userId, status: "approved", _id: { $ne: device._id }, ...kindFilter(device.kind) }, stamp);
     device.set({ status: "approved", ...stamp });
   } else {
     device.set({ status: action === "reject" ? "rejected" : "revoked", ...stamp });
     device.push = undefined;
   }
   await device.save();
+  if (action === "revoke") {
+    dropDesktopDevices([String(device._id)]);
+    after(() => settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err)));
+  }
 
   if (action === "revoke" && decision.signOut === true) {
     const client = await clerkClient();

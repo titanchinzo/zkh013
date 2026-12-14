@@ -5,16 +5,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import ChatFile from "@/lib/models/ChatFile";
 import { getChatUser } from "@/lib/chat";
-import { fileExpiry } from "@/lib/chat-files";
-import { loadGroup, markGroupDownload } from "@/lib/chat-group";
-import { deletePrivateFile, privateFilePath } from "@/lib/storage";
+import { markFileGot } from "@/lib/chat-delivery";
+import { loadGroup } from "@/lib/chat-group";
+import { privateFilePath } from "@/lib/storage";
 
 type FileDoc = {
   _id: unknown;
   sender: string;
   recipient?: string;
   group?: string;
-  downloadedBy?: string[];
+  gotBy?: string[];
   name: string;
   size: number;
   type: string;
@@ -26,7 +26,8 @@ type FileDoc = {
 const SAFE_TYPE = /^(image\/(jpeg|png|gif|webp|heic|heif)|video\/[\w.+-]+|audio\/[\w.+-]+|application\/pdf)$/;
 
 /**
- * Чатаар ирсэн файлыг татна — зөвхөн хүлээн авагч. Бүрэн татагдмагц серверээс устна (дахин татах боломжгүй).
+ * Чатаар ирсэн файлыг татна — зөвхөн хүлээн авагч, түүний төхөөрөмж (утас, компьютер) бүр нэг удаа. Бүх төхөөрөмж
+ * татмагц серверээс устна (дахин татах боломжгүй).
  * Үргэлж «хавсралт» хэлбэрээр өгнө — хөтөч дотроо нээж ажиллуулахгүй.
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -41,7 +42,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   // Бүлгийн файлыг гишүүн бүр (илгээгчээс бусад) нэг удаа татна; хүний чатын файлыг зөвхөн хүлээн авагч
   const allowed = file.group ? file.sender !== auth.me && Boolean(await loadGroup(file.group, auth.me)) : file.recipient === auth.me;
   if (!allowed) return notFound;
-  if (file.status === "downloaded" || file.downloadedBy?.includes(auth.me)) {
+  if (file.status === "downloaded" || file.gotBy?.includes(auth.device)) {
     return NextResponse.json({ error: "Энэ файлыг аль хэдийн татаж авсан тул серверээс устсан" }, { status: 410 });
   }
   const full = privateFilePath(id);
@@ -51,14 +52,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const stream = createReadStream(full);
   // Сүүлийн байт хүртэл илгээгдмэгц устгана; дундуур тасарвал (end ирэхгүй) дахин татаж болно
   stream.on("end", () => {
-    // Бүлгийн файл бүх гишүүн татмагц устна
-    const done = file.group
-      ? markGroupDownload(id, auth.me)
-      : ChatFile.updateOne(
-          { _id: id, status: "ready" },
-          { $set: { status: "downloaded", downloadedAt: new Date(), expiresAt: fileExpiry.downloaded() } }
-        ).then(() => deletePrivateFile(id));
-    done.catch((err) => console.error("[chat] татсан файлыг устгаж чадсангүй:", err));
+    // Хүлээх ёстой бүх төхөөрөмж (бүлгийнх — бүх гишүүний) татмагц устна
+    markFileGot(id, auth.device, true).catch((err) => console.error("[chat] татсан файлыг устгаж чадсангүй:", err));
   });
 
   const ascii = file.name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
@@ -75,21 +70,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   });
 }
 
-/** Хүлээн авагч татаагүй файлтай зурвасаа өөрөөсөө устгахад файлыг серверээс устгана (дахин татах боломжгүй болсон) */
+/**
+ * Хүлээн авагч татаагүй файлтай зурвасаа энэ төхөөрөмжөөсөө устгалаа — энэ төхөөрөмж файлыг хүлээхгүй. Хүлээх ёстой
+ * бүх төхөөрөмж татсан/татгалзсан бол серверээс устна (бусад гишүүн, миний өөр төхөөрөмж татаж болно).
+ */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await getChatUser();
   if ("error" in auth) return auth.error;
   const { id } = await params;
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Файл олдсонгүй" }, { status: 404 });
-  const shared = await ChatFile.findOne({ _id: id, group: { $type: "string" } })
-    .select("group sender")
-    .lean<{ group: string; sender: string }>();
-  if (shared) {
-    // Бүлгийн файлыг бусад гишүүд татаж болно — зөвхөн намайг «татсан» гэж тэмдэглэнэ (бүгд татмагц устна)
-    if (shared.sender !== auth.me && (await loadGroup(shared.group, auth.me))) await markGroupDownload(id, auth.me);
-  } else {
-    const file = await ChatFile.findOneAndDelete({ _id: id, recipient: auth.me }).select("_id").lean();
-    if (file) await deletePrivateFile(id);
-  }
+  const file = await ChatFile.findById(id).select("group sender recipient").lean<{ group?: string; sender: string; recipient?: string }>();
+  const mine = file
+    ? file.group
+      ? file.sender !== auth.me && Boolean(await loadGroup(file.group, auth.me))
+      : file.recipient === auth.me
+    : false;
+  if (mine) await markFileGot(id, auth.device, false);
   return NextResponse.json({ ok: true });
 }

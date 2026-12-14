@@ -6,8 +6,8 @@ import { getCurrentRole } from "@/lib/auth-role";
 import { isHrRole } from "@/lib/roles";
 import { listGroups } from "@/lib/personnel-groups";
 
-// Утсыг таних, түгжээ тайлах нууцын hash, нэг удаагийн challenge — хүний нөөцөд хэзээ ч өгөхгүй
-const SECRET_FIELDS = "-tokenHash -unlockHash -unlockedUntil -lockChallenge -lockChallengeAt";
+// Утсыг таних, түгжээ тайлах нууцын hash, нэг удаагийн challenge, компьютерийн PIN-ийн hash — хүний нөөцөд хэзээ ч өгөхгүй
+const SECRET_FIELDS = "-tokenHash -unlockHash -unlockedUntil -lockChallenge -lockChallengeAt -pin -pinReset";
 // Апп түгжээний түлхүүр — тохируулсан эсэх (огноо) л харагдана
 const LOCK_KEY_FIELDS = "-lock.credentialId -lock.publicKey -lock.counter -lock.transports";
 
@@ -16,13 +16,15 @@ export async function GET() {
   if (!isHrRole(await getCurrentRole())) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   await connectToDatabase();
 
-  const [pending, approved, history, personnel, groups] = await Promise.all([
+  const [pending, approved, history, personnel, groups, pins] = await Promise.all([
     Device.find({ status: "pending" }).sort({ createdAt: 1 }).select(`${SECRET_FIELDS} -push -lock`).lean(),
     Device.find({ status: "approved" }).sort({ decidedAt: -1 }).select(`${SECRET_FIELDS} ${LOCK_KEY_FIELDS}`).lean(),
     Device.find({ status: { $in: ["rejected", "revoked"] } }).sort({ decidedAt: -1 }).limit(30).select(`${SECRET_FIELDS} -push -lock`).lean(),
     Personnel.find({ active: true }).sort({ name: 1 }).select("rank name position group phone extraPhones userId").lean(),
     listGroups(),
+    Device.find({ status: "approved", kind: "computer", "pin.hash": { $exists: true } }).select("_id").lean<{ _id: unknown }[]>(),
   ]);
+  const pinSet = new Set(pins.map((d) => String(d._id)));
 
   // Алба хаагчтай холбогдсон утсанд хүсэлтэд бичсэн нэрийг биш, хүний нөөцийн бүртгэлийн (засагдсан) нэрийг харуулна
   const linked = await Personnel.find({ userId: { $in: [...approved, ...history].map((d) => d.userId) } })
@@ -37,10 +39,11 @@ export async function GET() {
   return NextResponse.json({
     pending,
     // Мэдэгдэл асаасан, апп түгжээ тохируулсан эсэхийг л харуулна — захиалга, түлхүүрийг биш
+    // Компьютерийн түгжээ нь PIN (hash нь энд ирэхгүй) — тохируулсан эсэхийг setAt-аар биш, pinSet-ээр
     approved: approved.map(({ push, lock, ...d }) => ({
       ...asPerson(d),
       pushEnabled: Boolean(push?.endpoint),
-      appLock: Boolean(lock),
+      appLock: d.kind === "computer" ? pinSet.has(String(d._id)) : Boolean(lock),
     })),
     history: history.map(asPerson),
     personnel,

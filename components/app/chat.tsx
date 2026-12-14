@@ -54,16 +54,18 @@ import {
 } from "@/lib/chat-store";
 import { LOCK_EVENT } from "@/components/app/app-lock";
 
-// Утсан дээрх аппын чат: апп ашиглаж буй алба хаагчдын жагсаалт (хэн идэвхтэй), хоёр хүний чат, өөрийн бүлгийн чат.
-// Сервер зөвхөн хараахан уншаагүй зурвасыг түр хадгална: утас зурвасыг хүлээн авч өөртөө хадгалаад серверээс
-// устгуулна. Тиймээс чатын түүх зөвхөн хүмүүсийн утсанд (lib/chat-store.ts) үлдэнэ. Бүлгийн чатын id — "g:<бүлгийн id>".
+// Аппын чат: апп ашиглаж буй алба хаагчдын жагсаалт (хэн идэвхтэй), хоёр хүний чат, өөрийн бүлгийн чат.
+// Сервер зурвасыг холбогдох хүмүүсийн бүх төхөөрөмж (утас, компьютер) хүлээн авах хүртэл л түр хадгална: төхөөрөмж
+// бүр зурвасыг өөртөө хадгалаад (ack) серверт мэдэгдэнэ. Миний нэг төхөөрөмжөөс илгээсэн зурвас нөгөөд минь ч ирнэ.
+// Тиймээс чатын түүх зөвхөн төхөөрөмжүүдэд (lib/chat-store.ts) үлдэнэ. Бүлгийн чатын id — "g:<бүлгийн id>".
 
 type LastMessage = { text: string; mine: boolean; at: string };
 type ServerPerson = StoredPerson & {
   online: boolean;
   lastSeenAt: string | null;
   canMessage: boolean;
-  pending: { count: number; text: string; at: string } | null;
+  // mine — хамгийн сүүлийнх нь миний өөр төхөөрөмжөөс илгээсэн зурвас
+  pending: { count: number; text: string; at: string; mine?: boolean } | null;
   // Удирдах албан тушаалтан — жагсаалтын хамгийн дээр энэ дарааллаар (ангийн бүтцээр)
   lead?: number;
 };
@@ -101,9 +103,12 @@ type ThreadResponse = {
   unreadFrom: string | null;
   files: { id: string; status: "ready" | "downloaded" }[];
   removed: string[];
+  // Миний өөр төхөөрөмжөөс «хоёулангаас устгасан» миний зурвасууд
+  retracted?: string[];
 };
-// Илгээгч нь «хоёулангаас устгасан» зурвас (group — бүлгийн чатын зурвас байсан)
-type Removed = { sender: string; id: string; group?: string };
+// Илгээгч нь «хоёулангаас устгасан» зурвас (group — бүлгийн чатын зурвас байсан). mine — миний өөр төхөөрөмжөөс
+// устгасан миний зурвас (peer — хүний чатынх бол нөгөө хүн)
+type Removed = { sender: string; id: string; group?: string; mine?: boolean; peer?: string };
 
 const fullName = (p: { rank: string; name: string }) => (p.rank ? `${p.rank} ${p.name}` : p.name);
 const OFFLINE = "Сервертэй холбогдож чадсангүй";
@@ -159,19 +164,27 @@ function confirmRemoved(ids: string[]) {
   }).catch(() => {});
 }
 
-/** Илгээгч нь «хоёулангаас устгасан» зурвасуудыг утсан дээрх чатын түүхээс арилгана (зөвхөн тэр хүнээс ирснийг) */
+/**
+ * Илгээгч нь «хоёулангаас устгасан» зурвасуудыг төхөөрөмж дээрх чатын түүхээс арилгана: бусдынхыг тэр хүнээс ирсэн
+ * зурвасаас, миний өөр төхөөрөмжөөс устгасныг миний илгээснээс л.
+ */
 async function dropRemoved(me: string, threads: StoredThread[], removed: Removed[]): Promise<StoredThread[]> {
   if (!removed.length) return threads;
-  // Хүний чатын зурвас — илгээгчтэй хийсэн чатаас; бүлгийн чатынх — тэр бүлгийн чатаас
-  const byThread = new Map<string, Set<string>>();
+  // Хүний чатын зурвас — илгээгчтэй (миний бол peer-тэй) хийсэн чатаас; бүлгийн чатынх — тэр бүлгийн чатаас
+  const theirs = new Map<string, Set<string>>();
+  const mine = new Map<string, Set<string>>();
   for (const r of removed) {
-    const key = r.group ? groupChatId(r.group) : r.sender;
-    byThread.set(key, (byThread.get(key) ?? new Set()).add(r.id));
+    const key = r.group ? groupChatId(r.group) : r.mine ? r.peer : r.sender;
+    if (!key) continue;
+    const into = r.mine ? mine : theirs;
+    into.set(key, (into.get(key) ?? new Set()).add(r.id));
   }
   const next = await Promise.all(
     threads.map(async (t) => {
-      const ids = byThread.get(t.person.userId);
-      const kept = ids ? t.messages.filter((m) => m.mine || !ids.has(m.id)) : t.messages;
+      const other = theirs.get(t.person.userId);
+      const own = mine.get(t.person.userId);
+      const kept =
+        other || own ? t.messages.filter((m) => !(m.mine ? own?.has(m.id) : other?.has(m.id))) : t.messages;
       if (kept.length === t.messages.length) return t;
       await saveThread(me, t.person, kept, t.ack);
       return { ...t, messages: kept };
@@ -187,7 +200,7 @@ function toRows(people: ServerPerson[], threads: StoredThread[]): ChatRowData[] 
   const rows: ChatRowData[] = people.map((p) => {
     const local = lastOf(threadOf.get(p.userId));
     threadOf.delete(p.userId);
-    const waiting = p.pending ? { text: p.pending.text, mine: false, at: p.pending.at } : null;
+    const waiting = p.pending ? { text: p.pending.text, mine: p.pending.mine === true, at: p.pending.at } : null;
     const lastMessage =
       local && (!waiting || new Date(local.at) >= new Date(waiting.at)) ? { text: previewText(local), mine: local.mine, at: local.at } : waiting;
     return { ...p, lastMessage, unread: p.pending?.count ?? 0 };
@@ -243,7 +256,7 @@ async function keepHistoryOn403(): Promise<boolean> {
     ? await res.json().catch(() => null)
     : null;
   if (!data) return true;
-  if (data.device?.status === "approved" && (data.lock === "locked" || data.lock === "setup")) {
+  if (data.device?.status === "approved" && (data.lock === "locked" || data.lock === "setup" || data.lock === "reset")) {
     window.dispatchEvent(new Event(LOCK_EVENT));
     return true;
   }
@@ -375,7 +388,7 @@ export function ChatList({
           )}
 
       <p className="text-xs text-muted-foreground">
-        Зурвас хүлээн авагч уншмагц серверээс устна; чатын түүх зөвхөн хүлээн авагчдын утсанд хадгалагдана. Албаны
+        Зурвасыг хүлээн авагчийн утас, компьютер авмагц серверээс устна; чатын түүх зөвхөн тэдний төхөөрөмжид хадгалагдана. Албаны
         нууцад хамаарах мэдээллийг чатаар бичихгүй.
       </p>
     </section>
@@ -593,7 +606,7 @@ function MediaBubble({
   if (state === "broken" && url) {
     return (
       <span className="mb-1 block text-sm">
-        {file.name} — энэ утас харуулж чадсангүй.{" "}
+        {file.name} — энд харуулж чадсангүй.{" "}
         <a href={url} download={file.name} className="underline">
           Хадгалах
         </a>
@@ -877,9 +890,11 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
     let changed = first || data.messages.length > 0;
     const now = Date.now();
     const statusOf = new Map(data.files.map((x) => [x.id, x.status]));
-    // Нөгөө хүн «хоёулангаас устгасан» зурвасууд (зөвхөн түүнээс ирснийг арилгана)
-    const removedIds = data.removed ?? [];
-    const removed = new Set(removedIds);
+    // Нөгөө хүн «хоёулангаас устгасан» зурвасууд (зөвхөн түүнээс ирснийг арилгана), миний өөр төхөөрөмжөөс устгасан
+    // миний зурвасууд (зөвхөн миний илгээснийг)
+    const removed = new Set(data.removed ?? []);
+    const retracted = new Set(data.retracted ?? []);
+    const removedIds = [...removed, ...retracted];
     const merged = merge(before, data.messages);
     const next = merged
       .map((m) => {
@@ -907,7 +922,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
         if (n !== m) changed = true;
         return n;
       })
-      .filter((m) => alive(m, now) && (m.mine || !removed.has(m.id)));
+      .filter((m) => alive(m, now) && !(m.mine ? !m.pending && retracted.has(m.id) : removed.has(m.id)));
     if (next.length !== merged.length) changed = true;
     if (!changed) {
       confirmRemoved(removedIds);
@@ -1327,8 +1342,8 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
           <p className="mx-auto mb-3 flex max-w-xs items-start justify-center gap-1.5 text-center text-[11px] leading-snug text-muted-foreground">
             <Lock className="mt-px size-3 shrink-0" aria-hidden />
             {chat.group
-              ? "Зурвас бүх гишүүн уншмагц, файл бүгд татмагц серверээс устна. Чатын түүх зөвхөн гишүүдийн утсанд хадгалагдана. Зурвас дээр удаан дарж устгана."
-              : "Зурвас хүлээн авагч уншмагц, файл татаж авмагц серверээс устна. Чатын түүх зөвхөн та хоёрын утсанд хадгалагдана. Зурвас дээр удаан дарж устгана."}
+              ? "Зурвас бүх гишүүн уншмагц, файл бүгд татмагц серверээс устна. Чатын түүх зөвхөн гишүүдийн утас, компьютерт хадгалагдана. Зурвас дээр удаан дарж устгана."
+              : "Зурвас хүлээн авагч уншмагц, файл татаж авмагц серверээс устна. Чатын түүх зөвхөн та хоёрын утас, компьютерт хадгалагдана. Зурвас дээр удаан дарж устгана."}
           </p>
           {person && messages.length === 0 && (
             <div className="space-y-2 py-12 text-center">
@@ -1518,7 +1533,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
                   <span>
                     <span className="block font-semibold">{chat.group ? "Бүгдээс устгах" : "Хоёулангаас устгах"}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {chat.group ? "Бүх гишүүний утаснаас устна" : "Таны болон хүлээн авагчийн утаснаас устна"}
+                      {chat.group ? "Бүх гишүүний утас, компьютерээс устна" : "Таны болон хүлээн авагчийн утас, компьютерээс устна"}
                     </span>
                   </span>
                 </button>
@@ -1528,7 +1543,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
                 <span>
                   <span className="block font-semibold">{menu.pending ? "Устгах" : "Надаас устгах"}</span>
                   <span className="block text-xs text-muted-foreground">
-                    {menu.pending ? "Илгээгдээгүй зурвасыг устгана" : "Зөвхөн энэ утаснаас устна"}
+                    {menu.pending ? "Илгээгдээгүй зурвасыг устгана" : "Зөвхөн энэ төхөөрөмжөөс устна"}
                   </span>
                 </span>
               </button>
@@ -1581,7 +1596,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
           {ephemeral && (
             <p className="mx-auto flex max-w-md items-center gap-1.5 px-3 pt-2 text-[11px] text-yellow-400">
               <Timer className="size-3.5 shrink-0" aria-hidden />
-              Нууц горим: илгээх зурвас, файл уншигдсанаас хойш 2 минутад хоёр утаснаас устна.
+              Нууц горим: илгээх зурвас, файл уншигдсанаас хойш 2 минутад хоёр талаас устна.
             </p>
           )}
           <div className="mx-auto flex max-w-md items-end gap-1 px-2 py-2">

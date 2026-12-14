@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="mn">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>013 анги</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: #0a0a0a; color: #e5e5e5; font-family: system-ui, sans-serif; }
+      main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+      p { margin: 0; max-width: 320px; color: #a3a3a3; font-size: 14px; }
+      b { color: #e5e5e5; font-size: 18px; }
+      button { margin-top: 8px; height: 44px; padding: 0 24px; border: 0; border-radius: 12px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <b>Сервертэй холбогдож чадсангүй</b>
+      <p>Интернэт холболтоо шалгана уу. Холбогдмогц апп өөрөө нээгдэнэ.</p>
+      <button id="retry">Дахин оролдох</button>
+    </main>
+    <script>
+      const target = new URLSearchParams(location.search).get("url") || "";
+      const retry = () => {
+        if (/^https?:\/\//.test(target)) location.href = target;
+      };
+      document.getElementById("retry").addEventListener("click", retry);
+      setTimeout(retry, 15000);
+    </script>
+  </body>
+</html>

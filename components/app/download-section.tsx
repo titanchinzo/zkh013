@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { AndroidDownload } from "@/components/app/android-app";
 import { InstallSteps, useInstall, type InstallState } from "@/components/app/install";
+import { DESKTOP_APP } from "@/lib/desktop-app";
 
 const button =
   "w-full h-12 rounded-md bg-primary text-primary-foreground font-semibold flex items-center justify-center gap-2";
@@ -30,6 +31,11 @@ export function DownloadSection() {
     <div className="space-y-4">
       {computer && (
         <div className="space-y-2">
+          {DESKTOP_APP.released && (
+            <a href="#computer" className={button}>
+              Компьютерийн апп (Windows, Ubuntu)
+            </a>
+          )}
           <InstallSteps state={state} />
           {state.install && (
             <button onClick={state.install} className="text-xs text-primary hover:underline">
