@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BellOff, Globe, GraduationCap, House, MessageCircle, Phone } from "lucide-react";
+import { BellOff, Globe, GraduationCap, House, MessageCircle, Phone, Shield } from "lucide-react";
 import { ensureDeviceKey, openPreview, type SealedPreview } from "@/lib/chat-crypto";
 import { rewrapPending } from "@/lib/chat-secure";
 import { Input } from "@/components/ui/input";
@@ -982,6 +982,7 @@ function ApprovedView({
           news={newsBadge}
           training={newTraining}
           requests={requests ?? feed?.requests ?? 0}
+          canAdmin={feed?.news?.role != null}
           onTab={switchTab}
         />}
     </>
@@ -1001,6 +1002,7 @@ function BottomNav({
   news,
   training,
   requests,
+  canAdmin,
   onTab,
 }: {
   tab: Tab;
@@ -1009,6 +1011,8 @@ function BottomNav({
   // Шинэ сургалтын материал нэмэгдсэн
   training: boolean;
   requests: number;
+  // Эрхтэй (админ, хүний нөөц, хянагч, нийтлэгч) — компьютерийн апп дээр вэбийн бүрэн удирдлагын самбар руу холбоос
+  canAdmin: boolean;
   onTab: (tab: Tab) => void;
 }) {
   const item = (t: Tab) =>
@@ -1071,6 +1075,18 @@ function BottomNav({
           <Phone className="size-5" aria-hidden />
           Утас
         </button>
+        {/* Компьютерийн апп дээр эрхтэй хэрэглэгчид вэбийн бүрэн удирдлагын самбар (/admin) эрхийнхээ дагуу нээгдэнэ.
+            Утасны апп-д харагдахгүй (desktop:) — утсан дээр Нүүр дэх хялбар хэрэгслээр. Жинхэнэ навигаци тул Electron
+            цонх /admin-ыг ижил цонхондоо ачаална. */}
+        {canAdmin && (
+          <a
+            href="/admin"
+            className="hidden flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold text-muted-foreground desktop:mx-2 desktop:flex desktop:h-16 desktop:flex-none desktop:rounded-lg desktop:hover:bg-muted desktop:hover:text-foreground"
+          >
+            <Shield className="size-5" aria-hidden />
+            Удирдлага
+          </a>
+        )}
       </div>
     </nav>
   );
@@ -1098,7 +1114,25 @@ function HomeView({
     <>
       {/* Хүний нөөц, админд: шийдвэр хүлээж буй утасны хүсэлт — хамгийн дээр, дараа нь манаа томилох, зарлан мэдээлэх */}
       {feed.requests !== undefined && <DeviceRequests onCount={onRequests} onChange={onChange} />}
-      {feed.requests !== undefined && <HrTools onOpen={onManage} />}
+      {/* Компьютерийн апп дээр эрхтэй хэрэглэгчид утасны маягийн хялбар хэрэгсэл биш, вэбийн бүрэн удирдлагын самбарыг
+          (эрхийнхээ дагуу) ашиглана. Утасны апп-д урьдын адил HrTools харагдана. */}
+      {feed.news?.role != null && (
+        <a
+          href="/admin"
+          className="hidden items-center gap-3 rounded-xl border border-border bg-card p-4 font-semibold text-foreground hover:bg-muted desktop:flex"
+        >
+          <Shield className="size-5 shrink-0 text-primary" aria-hidden />
+          <span>
+            Удирдлагын самбар
+            <span className="block text-xs font-normal text-muted-foreground">Эрхийнхээ дагуу бүрэн хэсгийг энд нээнэ.</span>
+          </span>
+        </a>
+      )}
+      {feed.requests !== undefined && (
+        <div className="desktop:hidden">
+          <HrTools onOpen={onManage} />
+        </div>
+      )}
 
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 

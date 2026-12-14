@@ -69,7 +69,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </span>
           <UserButton />
         </div>
-        <Link href="/" className="p-4 text-xs text-muted-foreground hover:text-primary border-t border-border">
+        {/* Компьютерийн апп (data-desktop-app) дотор удирдлагын самбар нээгдсэн бол чат руу нь буцаана — утсан дээрх
+            шигээ «Сайт руу» биш (апп сайтын нүүрийг харуулахгүй). Энгийн хөтөч дээр урьдын адил «Сайт руу буцах». */}
+        <Link href="/app?tab=chat" className="hidden p-4 text-xs text-muted-foreground hover:text-primary border-t border-border desktop:block">
+          ← Апп (чат) руу буцах
+        </Link>
+        <Link href="/" className="p-4 text-xs text-muted-foreground hover:text-primary border-t border-border desktop:hidden">
           ← Сайт руу буцах
         </Link>
       </aside>
