@@ -6,8 +6,9 @@ import { getCurrentRole } from "@/lib/auth-role";
 import { isHrRole } from "@/lib/roles";
 import { listGroups } from "@/lib/personnel-groups";
 
-// Утсыг таних, түгжээ тайлах нууцын hash, нэг удаагийн challenge, компьютерийн PIN-ийн hash — хүний нөөцөд хэзээ ч өгөхгүй
-const SECRET_FIELDS = "-tokenHash -unlockHash -unlockedUntil -lockChallenge -lockChallengeAt -pin -pinReset";
+// Утсыг таних, түгжээ тайлах нууцын hash, нэг удаагийн challenge, компьютерийн PIN-ийн hash — хүний нөөцөд хэзээ ч өгөхгүй.
+// Чатын шифрлэлтийн нийтийн түлхүүр нууц биш ч хүний нөөцөд хэрэггүй (төхөөрөмж бүрт ~550 тэмдэгт).
+const SECRET_FIELDS = "-tokenHash -unlockHash -unlockedUntil -lockChallenge -lockChallengeAt -pin -pinReset -publicKey -keyId -keyAt";
 // Апп түгжээний түлхүүр — тохируулсан эсэх (огноо) л харагдана
 const LOCK_KEY_FIELDS = "-lock.credentialId -lock.publicKey -lock.counter -lock.transports";
 
