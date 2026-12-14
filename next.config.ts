@@ -1,13 +1,21 @@
 import type { NextConfig } from "next";
 
 // Бүх хуудсанд: өөр сайтын iframe дотор оруулж хууран мэхлэх (clickjacking), файлын төрлийг хөтөч
-// таах, хаягийг гадагш задруулах, камер/микрофон/байршил ашиглахаас сэргийлнэ
+// таах, хаягийг гадагш задруулах, камер/микрофон/байршил ашиглахаас сэргийлнэ.
+// HSTS — хөтөч unit013.mn-д зөвхөн https-ээр хандана (нэг жил); frame-ancestors clickjacking-аас, base-uri,
+// object-src нь хортой <base>, plugin тарихаас хамгаална. script-src-ийг энд тавихгүй — Next, Clerk-ийн
+// inline скриптүүдтэй зөрчилдөж аппыг унагаах эрсдэлтэй.
 const SECURITY_HEADERS = [
-  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+  // HSTS — зөвхөн production (https) дээр. Хөгжүүлэлт, тестийн http://localhost дээр илгээхгүй (хөтөч түүнийг https
+  // рүү шилжүүлж нэвтрэлт, уншилтыг эвдэхээс сэргийлнэ).
+  ...(process.env.NODE_ENV === "production"
+    ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
+    : []),
 ];
 
 const nextConfig: NextConfig = {
