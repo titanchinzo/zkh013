@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Siren } from "lucide-react";
 import { formatDateTime } from "@/lib/hr";
+import { useDesktopLayout } from "@/lib/use-desktop-layout";
 
 // Улаан түвшний зарлан мэдээллийн дохио. Аппын дотор медиа дуугаар (хонх, мэдэгдлийн дуунаас тусдаа) давтагдан
 // дуугарч, чичирнэ. Апп хаалттай үед вэб апп дуу гаргаж чадахгүй — тэр үед мэдэгдэл (public/sw.js) л очно.
@@ -204,6 +205,7 @@ const TEST_MS = 4_000;
 export function AlarmTest() {
   const [on, setOn] = useState(false);
   const blocked = useSiren(on);
+  const { desktop } = useDesktopLayout();
   useEffect(() => {
     if (!on) return;
     const id = window.setTimeout(() => setOn(false), TEST_MS);
@@ -217,7 +219,9 @@ export function AlarmTest() {
       <p className="text-xs text-muted-foreground">
         {on && blocked
           ? "Хөтөч дууг зөвшөөрсөнгүй. Дахин дарж үзнэ үү."
-          : "Сонсогдохгүй бол утасныхаа медиа дууг чангална уу."}
+          : desktop
+            ? "Сонсогдохгүй бол компьютерийнхээ дууг чангална уу."
+            : "Сонсогдохгүй бол утасныхаа медиа дууг чангална уу."}
       </p>
     </div>
   );

@@ -8,5 +8,10 @@ export const APP_FRAME_NAME = "zkh013-app";
 /** Апп доторх сайтын цэс, хөлөөс нуух холбоосууд */
 export const HIDDEN_IN_APP: readonly string[] = ["/download"];
 
-/** Hydration-аас өмнө ажиллана — анивчихгүй */
-export const IN_APP_SCRIPT = `if(window.name===${JSON.stringify(APP_FRAME_NAME)})document.documentElement.setAttribute("data-in-app","")`;
+/**
+ * Hydration-аас өмнө ажиллана — анивчихгүй. Компьютерийн аппын цонх (preload-ийн window.zkhDesktop, зөвхөн үндсэн
+ * хуудсанд — «Сайт»-ын iframe-д биш) бол <html data-desktop-app>: desktop:… загвар (app/globals.css).
+ */
+export const IN_APP_SCRIPT =
+  `if(window.name===${JSON.stringify(APP_FRAME_NAME)})document.documentElement.setAttribute("data-in-app","");` +
+  `if(window.zkhDesktop)document.documentElement.setAttribute("data-desktop-app","")`;

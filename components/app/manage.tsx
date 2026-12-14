@@ -206,12 +206,12 @@ function PersonPicker({
   }, [people, groups, query]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col justify-end bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex flex-col justify-end bg-black/60 desktop:justify-center" onClick={onClose}>
       <div
         role="dialog"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="mx-auto flex max-h-[85vh] w-full max-w-md flex-col rounded-t-2xl border border-border bg-background"
+        className="mx-auto flex max-h-[85vh] w-full max-w-md flex-col rounded-t-2xl border border-border bg-background desktop:rounded-2xl"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">

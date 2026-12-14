@@ -351,7 +351,7 @@ export function NewsWrite({ id, onBack, onDone }: { id: string | null; onBack: (
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Хянагч зөвшөөрсний дараа unit013.mn сайт болон аппад нийтлэгдэнэ. Зураг, бичлэгээ утаснаасаа шууд оруулна.
+            Хянагч зөвшөөрсний дараа unit013.mn сайт болон аппад нийтлэгдэнэ. Зураг, бичлэгээ эндээс шууд оруулна.
           </p>
           <NewsForm initial={initial} submitLabel={id ? "Хадгалах" : "Хянуулахаар илгээх"} busyLabel="Илгээж байна..." onSubmit={submit} />
         </>

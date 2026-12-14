@@ -37,6 +37,17 @@ body {
 /* in-app:… — сайт утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн үед: <html data-in-app> (lib/in-app.ts) */
 @custom-variant in-app (&:where([data-in-app], [data-in-app] *));
 
+/* desktop:… — компьютерийн аппын (Electron) цонхонд: <html data-desktop-app> (lib/in-app.ts). Зүүн талын цэс, өргөн
+   агуулга; desktop-wide:… — цонх өргөн бол чатын жагсаалт, яриа зэрэгцэнэ (lib/use-desktop-layout.ts-тэй ижил хэмжээ) */
+@custom-variant desktop (&:where([data-desktop-app], [data-desktop-app] *));
+@custom-variant desktop-wide {
+  @media (width >= 56rem) {
+    &:where([data-desktop-app], [data-desktop-app] *) {
+      @slot;
+    }
+  }
+}
+
 /* ---------- Монгол бичгийн (MGL) горим: <html data-script="mgl"> ---------- */
 
 /* mgl:… — зөвхөн MGL горимд хэрэглэгдэх Tailwind class */

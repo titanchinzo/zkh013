@@ -37,6 +37,7 @@ import { AndroidAppSection, rememberAndroidApp } from "@/components/app/android-
 import { ANDROID_APP } from "@/lib/android-app";
 import { DESKTOP_APP } from "@/lib/desktop-app";
 import { DesktopBrowserSignIn } from "@/components/app/desktop-login";
+import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { clearChatHistory } from "@/lib/chat-store";
@@ -228,9 +229,15 @@ export function AlertApp() {
   }, [load]);
 
   return (
-    <div className={`mx-auto max-w-md px-4 py-6 space-y-6 ${approved && !locked ? "pb-28" : ""}`}>
+    // Компьютерийн апп (desktop:): зүүн талын цэсний (w-20) баруун талд, голдоо өргөн агуулга — утасных шиг нарийн багана биш
+    <div className={approved && !locked ? "desktop:pl-20" : ""}>
+    <div
+      className={`mx-auto max-w-md px-4 py-6 space-y-6 desktop:max-w-3xl desktop:px-8 desktop:py-8 ${
+        approved && !locked ? "pb-28 desktop:pb-8" : ""
+      }`}
+    >
       <header className="flex items-center gap-3">
-        <Image src="/logo.png" alt="" width={36} height={47} />
+        <Image src="/logo.png" alt="" width={36} height={47} className={approved && !locked ? "desktop:hidden" : ""} />
         <div>
           <p className="text-xs text-muted-foreground">Зэвсэгт хүчний 013 дугаар анги</p>
           <h1 className="text-xl font-bold text-foreground">{approved ? TITLES[tab] : TITLES.home}</h1>
@@ -305,6 +312,7 @@ export function AlertApp() {
           )}
         </>
       )}
+    </div>
     </div>
   );
 }
@@ -699,6 +707,8 @@ function ApprovedView({
   const [newsNotice, setNewsNotice] = useState("");
   // Чатыг апп дотроос нээсэн бол «Буцах» нь өмнөх хуудас руу (history.back) — мэдэгдлээр шууд нээсэн бол жагсаалт руу
   const pushed = useRef(false);
+  // Компьютерийн апп: зүүн цэс үргэлж харагдана; өргөн цонхонд чатын жагсаалт, яриа зэрэгцэнэ
+  const { desktop, wide } = useDesktopLayout();
 
   const load = useCallback(async () => {
     const res = await fetch("/api/app/feed", { cache: "no-store" });
@@ -763,17 +773,34 @@ function ApprovedView({
     };
   }, []);
 
-  const openChat = useCallback((userId: string) => {
-    pushed.current = true;
-    window.history.pushState(null, "", `/app?chat=${encodeURIComponent(userId)}`);
-  }, []);
+  const openChat = useCallback(
+    (userId: string) => {
+      const url = `/app?chat=${encodeURIComponent(userId)}`;
+      // Зэрэгцсэн үед нэг чатаас нөгөө рүү шилжихэд түүх өсгөхгүй — «Буцах» жагсаалт руу биш, өмнөх хэсэг рүү
+      if (wide && chatWith) {
+        window.history.replaceState(null, "", url);
+        return;
+      }
+      pushed.current = true;
+      window.history.pushState(null, "", url);
+    },
+    [wide, chatWith]
+  );
   const closeChat = useCallback(() => {
     if (pushed.current) {
       pushed.current = false;
       window.history.back();
     } else window.history.replaceState(null, "", "/app?tab=chat");
   }, []);
+  // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл — feed.requests нь зөвхөн тэдэнд ирдэг)
+  const overlay = Boolean(chatWith || newsId || write || (feed?.requests !== undefined && manage));
   const switchTab = (next: Tab) => {
+    // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
+    if (overlay) {
+      pushed.current = false;
+      window.history.replaceState(null, "", next === "home" ? "/app" : `/app?tab=${next}`);
+      return;
+    }
     // «Мэдээ удирдах»-аас «Сайт» руу буцна
     if (next !== tab || (next === "news" && newsList)) {
       window.history.replaceState(null, "", next === "home" ? "/app" : `/app?tab=${next}`);
@@ -880,14 +907,25 @@ function ApprovedView({
       )}
       {newsId && <NewsDetail key={newsId} id={newsId} onBack={closeNews} onEdit={openWrite} onChanged={newsChanged} />}
       {write && <NewsWrite key={write} id={write === "new" ? null : write} onBack={closeNews} onDone={newsChanged} />}
-      {tab === "chat" && !chatWith && <ChatList onOpen={openChat} onUnread={setUnread} />}
+      {tab === "chat" && (!chatWith || wide) && (
+        // Өргөн цонхонд жагсаалт зүүн талд (w-80) үлдэж, яриа баруун талд нээгдэнэ
+        <div className="desktop-wide:fixed desktop-wide:inset-y-0 desktop-wide:left-20 desktop-wide:z-30 desktop-wide:w-80 desktop-wide:overflow-y-auto desktop-wide:border-r desktop-wide:border-border desktop-wide:bg-background desktop-wide:px-3 desktop-wide:py-6">
+          <ChatList onOpen={openChat} onUnread={setUnread} selected={chatWith} />
+        </div>
+      )}
+      {tab === "chat" && !chatWith && wide && (
+        <div className="fixed inset-y-0 left-[25rem] right-0 z-20 flex flex-col items-center justify-center gap-2 bg-background text-muted-foreground">
+          <MessageCircle className="size-10" aria-hidden />
+          <p className="text-sm">Чатлах хүнээ зүүн талаас сонгоно уу</p>
+        </div>
+      )}
       {tab === "phones" && <Directory />}
       {tab === "training" && <TrainingList />}
       {chatWith && <Conversation key={chatWith} userId={chatWith} onBack={closeChat} />}
       {isHr && manage === "duty" && <DutyManager onBack={closeManage} />}
       {isHr && manage === "alerts" && <AlertManager onBack={closeManage} />}
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
-      {!chatWith && !newsId && !write && !(isHr && manage) && <BottomNav
+      {(desktop || !overlay) && <BottomNav
           tab={tab}
           unread={unread}
           news={newsBadge}
@@ -923,15 +961,18 @@ function BottomNav({
   onTab: (tab: Tab) => void;
 }) {
   const item = (t: Tab) =>
-    `flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold ${tab === t ? "text-primary" : "text-muted-foreground"}`;
+    `flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold desktop:mx-2 desktop:h-16 desktop:flex-none desktop:rounded-lg desktop:hover:bg-muted ${
+      tab === t ? "text-primary desktop:bg-primary/10 desktop:hover:bg-primary/10" : "text-muted-foreground desktop:hover:text-foreground"
+    }`;
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur desktop:inset-x-auto desktop:left-0 desktop:top-0 desktop:w-20 desktop:border-r desktop:border-t-0 desktop:bg-card"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Аппын цэс"
     >
-      {/* h-14 — «Сайт»-ын iframe яг үүний дээр хүртэл (components/app/site-frame.tsx) */}
-      <div className="mx-auto flex h-14 max-w-md">
+      {/* h-14 — «Сайт»-ын iframe яг үүний дээр хүртэл (components/app/site-frame.tsx). Компьютерт зүүн талын босоо цэс */}
+      <div className="mx-auto flex h-14 max-w-md desktop:h-full desktop:max-w-none desktop:flex-col desktop:gap-1 desktop:py-4">
+        <Image src="/logo.png" alt="" width={34} height={44} className="mx-auto mb-3 hidden desktop:-order-2 desktop:block" />
         <button onClick={() => onTab("home")} className={item("home")} aria-current={tab === "home" ? "page" : undefined}>
           <span className="relative">
             <House className="size-5" aria-hidden />
@@ -963,7 +1004,8 @@ function BottomNav({
           </span>
           Сургалт
         </button>
-        <button onClick={() => onTab("chat")} className={item("chat")} aria-current={tab === "chat" ? "page" : undefined}>
+        {/* Компьютерийн апп чатлахад голлон зориулагдсан (Viber шиг) — цэсэнд хамгийн дээр */}
+        <button onClick={() => onTab("chat")} className={`${item("chat")} desktop:-order-1`} aria-current={tab === "chat" ? "page" : undefined}>
           <span className="relative">
             <MessageCircle className="size-5" aria-hidden />
             {unread > 0 && (

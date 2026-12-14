@@ -267,9 +267,12 @@ async function keepHistoryOn403(): Promise<boolean> {
 export function ChatList({
   onOpen,
   onUnread,
+  selected = null,
 }: {
   onOpen: (chatId: string) => void;
   onUnread: (count: number) => void;
+  // Компьютерийн аппын өргөн цонхонд баруун талд нээлттэй байгаа чат — жагсаалтад тодруулна
+  selected?: string | null;
 }) {
   const [data, setData] = useState<ListData | null>(listCache);
   const [error, setError] = useState("");
@@ -350,7 +353,7 @@ export function ChatList({
           <p className="text-xs font-semibold text-muted-foreground">Удирдлага</p>
           <ul aria-label="Удирдлага" className="divide-y divide-border overflow-hidden rounded-xl border border-primary/40">
             {leaders.map((p) => (
-              <ChatRow key={p.userId} person={p} onOpen={onOpen} />
+              <ChatRow key={p.userId} person={p} onOpen={onOpen} selected={selected === p.userId} />
             ))}
           </ul>
         </div>
@@ -370,7 +373,7 @@ export function ChatList({
         </div>
       )}
 
-      {showGroup && <GroupRow group={group} onOpen={onOpen} />}
+      {showGroup && <GroupRow group={group} onOpen={onOpen} selected={selected === groupChatId(group.id)} />}
 
       {error && <p className="text-xs text-red-400">{error}</p>}
 
@@ -382,7 +385,7 @@ export function ChatList({
         : others.length > 0 && (
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
               {others.map((p) => (
-                <ChatRow key={p.userId} person={p} onOpen={onOpen} />
+                <ChatRow key={p.userId} person={p} onOpen={onOpen} selected={selected === p.userId} />
               ))}
             </ul>
           )}
@@ -396,13 +399,22 @@ export function ChatList({
 }
 
 /** Миний бүлгийн чат — жагсаалтын дээд талд */
-function GroupRow({ group: g, onOpen }: { group: GroupRowData; onOpen: (chatId: string) => void }) {
+function GroupRow({
+  group: g,
+  onOpen,
+  selected,
+}: {
+  group: GroupRowData;
+  onOpen: (chatId: string) => void;
+  selected: boolean;
+}) {
   const unread = g.unread > 0;
   return (
     <button
       onClick={() => onOpen(groupChatId(g.id))}
       aria-label={`Бүлгийн чат: ${g.name}`}
-      className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-left active:bg-muted/60"
+      aria-current={selected ? "true" : undefined}
+      className={`flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-left active:bg-muted/60 desktop:hover:bg-muted/60 ${selected ? "bg-muted" : ""}`}
     >
       <GroupAvatar size={46} />
       <span className="min-w-0 flex-1">
@@ -429,14 +441,26 @@ function GroupRow({ group: g, onOpen }: { group: GroupRowData; onOpen: (chatId: 
   );
 }
 
-function ChatRow({ person: p, onOpen }: { person: ChatRowData; onOpen: (userId: string) => void }) {
+function ChatRow({
+  person: p,
+  onOpen,
+  selected,
+}: {
+  person: ChatRowData;
+  onOpen: (userId: string) => void;
+  selected: boolean;
+}) {
   const unread = p.unread > 0;
   const subtitle = p.lastMessage
     ? `${p.lastMessage.mine ? "Та: " : ""}${p.lastMessage.text}`
     : [p.position, p.online ? "Идэвхтэй" : ""].filter(Boolean).join(" · ");
   return (
     <li>
-      <button onClick={() => onOpen(p.userId)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-muted/60">
+      <button
+        onClick={() => onOpen(p.userId)}
+        aria-current={selected ? "true" : undefined}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left active:bg-muted/60 desktop:hover:bg-muted/60 ${selected ? "bg-muted" : ""}`}
+      >
         <Avatar person={p} size={46} online={p.online} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
@@ -1289,17 +1313,18 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
 
   return (
     <div
-      className="fixed inset-x-0 z-50 flex flex-col bg-background"
+      className="fixed inset-x-0 z-50 flex flex-col bg-background desktop:left-20 desktop-wide:left-[25rem]"
       style={box ? { top: box.top, height: box.height } : { top: 0, height: "100dvh" }}
       role="dialog"
       aria-label={person ? fullName(person) : "Чат"}
     >
       <header className="shrink-0 border-b border-border bg-background" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-        <div className="mx-auto flex max-w-md items-center gap-2 px-2 py-2">
+        <div className="mx-auto flex max-w-md items-center gap-2 px-2 py-2 desktop:max-w-3xl desktop:px-4">
           <button
             onClick={onBack}
             aria-label="Буцах"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full text-foreground active:bg-muted"
+            // Өргөн цонхонд жагсаалт зүүн талд харагдсаар — буцах шаардлагагүй
+            className="flex size-10 shrink-0 items-center justify-center rounded-full text-foreground active:bg-muted desktop-wide:hidden"
           >
             <ArrowLeft className="size-5" aria-hidden />
           </button>
@@ -1338,7 +1363,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
       </header>
 
       <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto max-w-md space-y-0.5 px-3 py-3">
+        <div className="mx-auto max-w-md space-y-0.5 px-3 py-3 desktop:max-w-3xl desktop:px-6">
           <p className="mx-auto mb-3 flex max-w-xs items-start justify-center gap-1.5 text-center text-[11px] leading-snug text-muted-foreground">
             <Lock className="mt-px size-3 shrink-0" aria-hidden />
             {chat.group
@@ -1466,7 +1491,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
 
       {members && info?.group && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 desktop:items-center"
           role="dialog"
           aria-label="Гишүүд"
           onClick={(e) => {
@@ -1503,7 +1528,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
 
       {menu && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 desktop:items-center"
           role="dialog"
           aria-label="Зурвасын цэс"
           // Удаан дарж цэс нээсэн хурууг өргөхөд цэс хаагдахгүй — зөвхөн дэвсгэр дээр шинээр дарвал
@@ -1594,12 +1619,12 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           {ephemeral && (
-            <p className="mx-auto flex max-w-md items-center gap-1.5 px-3 pt-2 text-[11px] text-yellow-400">
+            <p className="mx-auto flex max-w-md items-center gap-1.5 px-3 pt-2 text-[11px] text-yellow-400 desktop:max-w-3xl">
               <Timer className="size-3.5 shrink-0" aria-hidden />
               Нууц горим: илгээх зурвас, файл уншигдсанаас хойш 2 минутад хоёр талаас устна.
             </p>
           )}
-          <div className="mx-auto flex max-w-md items-end gap-1 px-2 py-2">
+          <div className="mx-auto flex max-w-md items-end gap-1 px-2 py-2 desktop:max-w-3xl desktop:px-4">
             <label
               className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground active:bg-muted"
               title={`Файл илгээх (${formatBytes(CHAT_FILE.maxBytes)} хүртэл)`}

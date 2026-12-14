@@ -105,12 +105,22 @@ function onScreen(b) {
   );
 }
 
+// Компьютерийн загвар (сайтын desktop:… — зүүн цэс, чатын жагсаалт ба яриа зэрэгцэнэ) өргөн цонхонд
+const LAYOUT = 2;
+
 function createWindow({ show }) {
-  const saved = readSettings().bounds;
+  const settings = readSettings();
+  let saved = settings.bounds;
+  if (settings.layout !== LAYOUT) {
+    // 1.0.0–1.0.1 утас шиг нарийн (520px) цонхоор нээгддэг байсан — нэг удаа өргөн болгоно
+    if (saved && saved.width < 900) saved = undefined;
+    writeSettings({ layout: LAYOUT, bounds: saved });
+  }
   const placed = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && onScreen(saved);
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: saved?.width ?? 520,
-    height: saved?.height ?? 860,
+    width: saved?.width ?? Math.min(1100, area.width - 40),
+    height: saved?.height ?? Math.min(780, area.height - 40),
     ...(placed ? { x: saved.x, y: saved.y } : {}),
     minWidth: 380,
     minHeight: 560,
