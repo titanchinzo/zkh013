@@ -3,6 +3,8 @@
 # (~/.cloudflared/TUNNEL-ID.json → /etc/cloudflared/, root 600) энд бичнэ. Credentials файлыг git-д бүү хийгээрэй.
 tunnel: TUNNEL-ID
 credentials-file: /etc/cloudflared/TUNNEL-ID.json
+# QUIC (UDP 7844) холболт энэ сүлжээнд тасалдаад байсан тул TCP дээрх http2-г ашиглана.
+protocol: http2
 
 ingress:
   - hostname: unit013.mn

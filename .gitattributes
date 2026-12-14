@@ -1,0 +1,2 @@
+# Shell скриптүүд Windows дээр ч LF байх ёстой (core.autocrlf=true үед CRLF болбол bash ажиллахгүй).
+*.sh text eol=lf
