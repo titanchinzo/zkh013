@@ -20,14 +20,18 @@ import {
   Radio,
   Scale,
   Search,
+  Swords,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 import { formatFileSize, trainingTypeLabel } from "@/lib/training";
 import {
   TRAINING_CATEGORIES,
   TRAINING_OTHER_LABEL,
+  TRAINING_SUBCATEGORIES,
   trainingCategoryOf,
   trainingCategoryLabel,
+  trainingParentOf,
 } from "@/lib/training-categories";
 import { formatDateTime } from "@/lib/hr";
 
@@ -57,6 +61,8 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   law: Scale,
   documents: FileText,
   professional: Radio,
+  tactics: Swords,
+  "special-tactics": Target,
   physical: Dumbbell,
   survival: Compass,
   fire: Crosshair,
@@ -137,13 +143,43 @@ function MaterialItems({ items, showCategory }: { items: Material[]; showCategor
   );
 }
 
+type Category = { key: string; label: string; parent: string | null };
+
+/** Ангиллын хавтас (материалын тоо, хоосон бол тасархай хүрээтэй) */
+function CategoryTile({ category, count, onOpen }: { category: Category; count: number; onOpen: () => void }) {
+  const Icon = CATEGORY_ICONS[category.key] ?? Folder;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`flex min-h-32 flex-col items-start gap-2 rounded-xl border bg-card p-4 text-left active:border-primary ${
+        count ? "border-border" : "border-dashed border-border/70"
+      }`}
+    >
+      <span
+        className={`flex size-10 items-center justify-center border-2 ${
+          count ? "border-primary bg-primary/10" : "border-border bg-muted/40"
+        }`}
+      >
+        <Icon className={`size-5 ${count ? "text-primary" : "text-muted-foreground"}`} aria-hidden />
+      </span>
+      <span className="block flex-1 text-sm font-semibold leading-snug text-foreground">{category.label}</span>
+      <span className="flex w-full items-center justify-between text-xs text-muted-foreground">
+        {count ? `${count} материал` : "Хоосон"}
+        <ChevronRight className="size-4" aria-hidden />
+      </span>
+    </button>
+  );
+}
+
 export function TrainingList() {
   const [materials, setMaterials] = useState<Material[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const params = useSearchParams();
-  // Ангиллыг апп доторх товчоор нээсэн бол «Буцах» нь түүхээр буцна (үгүй бол ангиллын жагсаалт руу шилжинэ)
-  const pushed = useRef(false);
+  // Апп доторх товчоор хэдэн ангилал нээснийг тоолно: «Буцах» нь түүхээр буцна (үгүй бол эцэг ангилал эсвэл
+  // ангиллын жагсаалт руу шилжинэ). Утасны «Буцах» (popstate) ч нэгийг хасна.
+  const pushed = useRef(0);
 
   useEffect(() => {
     fetch("/api/training", { cache: "no-store" })
@@ -155,30 +191,46 @@ export function TrainingList() {
       .catch(() => setError("Сервертэй холбогдож чадсангүй"));
   }, []);
 
+  useEffect(() => {
+    const onPop = () => {
+      pushed.current = Math.max(0, pushed.current - 1);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   if (!materials) return <p className="text-sm text-muted-foreground">{error || "Ачааллаж байна..."}</p>;
 
   const hasOther = materials.some((m) => categoryKey(m) === OTHER);
-  const categories = [
-    ...TRAINING_CATEGORIES.map((c) => ({ key: c.id as string, label: c.label as string })),
-    ...(hasOther ? [{ key: OTHER, label: TRAINING_OTHER_LABEL }] : []),
+  const categories: Category[] = [
+    ...TRAINING_CATEGORIES.map((c) => ({ key: c.id as string, label: c.label as string, parent: null })),
+    ...TRAINING_SUBCATEGORIES.map((s) => ({ key: s.id as string, label: s.label as string, parent: s.parent as string })),
+    ...(hasOther ? [{ key: OTHER, label: TRAINING_OTHER_LABEL, parent: null }] : []),
   ];
+  const topLevel = categories.filter((c) => !c.parent);
   const catParam = params.get("cat");
   const current = categories.find((c) => c.key === catParam) ?? null;
+  const children = current ? categories.filter((c) => c.parent === current.key) : [];
+
+  // Ангилалд (дэд ангиллуудынх нь хамт) хамаарах материал
+  const inCategory = (m: Material, key: string) => {
+    const own = categoryKey(m);
+    return own === key || trainingParentOf(own) === key;
+  };
+  const countOf = (key: string) => materials.filter((m) => inCategory(m, key)).length;
 
   const openCategory = (key: string) => {
     setQuery("");
-    pushed.current = true;
+    pushed.current += 1;
     window.history.pushState(null, "", `/app?tab=training&cat=${key}`);
   };
   const back = () => {
     setQuery("");
-    if (pushed.current) {
-      pushed.current = false;
-      window.history.back();
-    } else window.history.replaceState(null, "", "/app?tab=training");
+    if (pushed.current > 0) window.history.back();
+    else window.history.replaceState(null, "", current?.parent ? `/app?tab=training&cat=${current.parent}` : "/app?tab=training");
   };
 
-  const scope = current ? materials.filter((m) => categoryKey(m) === current.key) : materials;
+  const scope = current ? materials.filter((m) => inCategory(m, current.key)) : materials;
   const searchBox =
     scope.length > 5 ? (
       <label className="flex items-center gap-2 rounded-full border border-border bg-muted/40 px-3">
@@ -198,13 +250,14 @@ export function TrainingList() {
   const results = (
     <>
       {found.length === 0 && <p className="text-sm text-muted-foreground">Хайлтад таарах материал алга.</p>}
-      <MaterialItems items={found} showCategory={!current} />
+      <MaterialItems items={found} showCategory={!current || children.length > 0} />
     </>
   );
 
-  // Нэг ангиллын материал
+  // Нэг ангиллын материал (дэд ангилалтай бол эхэнд нь дэд ангиллын хавтаснууд)
   if (current) {
     const CategoryIcon = CATEGORY_ICONS[current.key] ?? Folder;
+    const own = materials.filter((m) => categoryKey(m) === current.key);
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
@@ -220,7 +273,7 @@ export function TrainingList() {
           <h2 className="min-w-0 flex-1 font-bold leading-snug text-foreground">{current.label}</h2>
           <span className="shrink-0 text-sm text-muted-foreground">{scope.length}</span>
         </div>
-        {scope.length === 0 ? (
+        {scope.length === 0 && children.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-8 text-center">
             <Folder className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
             <p className="text-sm text-muted-foreground">Энэ ангилалд одоогоор материал алга байна.</p>
@@ -228,7 +281,20 @@ export function TrainingList() {
         ) : (
           <>
             {searchBox}
-            {searching ? results : <MaterialItems items={scope} showCategory={false} />}
+            {searching ? (
+              results
+            ) : (
+              <>
+                {children.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3" role="group" aria-label="Дэд ангилал">
+                    {children.map((c) => (
+                      <CategoryTile key={c.key} category={c} count={countOf(c.key)} onOpen={() => openCategory(c.key)} />
+                    ))}
+                  </div>
+                )}
+                <MaterialItems items={own} showCategory={false} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -246,33 +312,9 @@ export function TrainingList() {
         results
       ) : (
         <div className="grid grid-cols-2 gap-3" role="group" aria-label="Ангилал">
-          {categories.map((c) => {
-            const count = materials.filter((m) => categoryKey(m) === c.key).length;
-            const Icon = CATEGORY_ICONS[c.key] ?? Folder;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => openCategory(c.key)}
-                className={`flex min-h-32 flex-col items-start gap-2 rounded-xl border bg-card p-4 text-left active:border-primary ${
-                  count ? "border-border" : "border-dashed border-border/70"
-                }`}
-              >
-                <span
-                  className={`flex size-10 items-center justify-center border-2 ${
-                    count ? "border-primary bg-primary/10" : "border-border bg-muted/40"
-                  }`}
-                >
-                  <Icon className={`size-5 ${count ? "text-primary" : "text-muted-foreground"}`} aria-hidden />
-                </span>
-                <span className="block flex-1 text-sm font-semibold leading-snug text-foreground">{c.label}</span>
-                <span className="flex w-full items-center justify-between text-xs text-muted-foreground">
-                  {count ? `${count} материал` : "Хоосон"}
-                  <ChevronRight className="size-4" aria-hidden />
-                </span>
-              </button>
-            );
-          })}
+          {topLevel.map((c) => (
+            <CategoryTile key={c.key} category={c} count={countOf(c.key)} onOpen={() => openCategory(c.key)} />
+          ))}
         </div>
       )}
     </div>

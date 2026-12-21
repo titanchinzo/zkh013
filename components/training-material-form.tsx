@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Input, Textarea } from "@/components/ui/input";
 import { uploadFile } from "@/lib/upload-client";
 import { NEWS_VIDEO_ACCEPT, NEWS_VIDEO_MAX_MB, NEWS_VIDEO_TYPES } from "@/lib/uploads";
-import { TRAINING_CATEGORIES } from "@/lib/training-categories";
+import { TRAINING_CATEGORIES, trainingSubcategoriesOf } from "@/lib/training-categories";
 import {
   TRAINING_FILE_TYPES,
   TRAINING_MAX_MB,
@@ -200,11 +200,17 @@ export function TrainingMaterialForm({ initial }: { initial?: TrainingMaterialVa
           className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
         >
           <option value="">Ангилал сонгох</option>
-          {TRAINING_CATEGORIES.map((c) => (
+          {TRAINING_CATEGORIES.map((c) => [
             <option key={c.id} value={c.id}>
               {c.label}
-            </option>
-          ))}
+            </option>,
+            // Дэд ангилал эцгийнхээ доор
+            ...trainingSubcategoriesOf(c.id).map((s) => (
+              <option key={s.id} value={s.id}>
+                {c.label} › {s.label}
+              </option>
+            )),
+          ])}
         </select>
       </div>
       <div>

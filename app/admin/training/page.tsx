@@ -48,6 +48,7 @@ export default async function AdminTrainingPage() {
           {groupByCategory(items).map((group) => (
             <section key={group.id || "other"} className="space-y-3">
               <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                {group.parent && `${group.parent} · `}
                 {group.label} <span className="font-normal">({group.items.length})</span>
                 {!group.id && <span className="ml-2 font-normal normal-case">— ангилал оноохын тулд «Засах»</span>}
               </h2>

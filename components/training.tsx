@@ -82,7 +82,10 @@ export async function Training() {
               <div className="min-w-0 flex-1 space-y-10">
                 {groups.map((group) => (
                   <div key={group.id || "other"} className="flex flex-row gap-4">
-                    <h3 className="mgl-v h-72 shrink-0 text-lg font-bold text-primary">{t(group.label)}</h3>
+                    <h3 className="mgl-v h-72 shrink-0 text-lg font-bold text-primary">
+                      {group.parent && <span className="text-muted-foreground">{t(group.parent)} · </span>}
+                      {t(group.label)}
+                    </h3>
                     <div className="grid min-w-0 flex-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
                       {group.items.map((m) => {
                         const i = index.get(m) ?? 0;
@@ -151,6 +154,7 @@ export async function Training() {
                 <div key={group.id || "other"} className="space-y-5">
                   <h3 className="flex items-center gap-3 text-xl font-bold uppercase tracking-wide text-foreground">
                     <span className="h-6 w-1 bg-primary" aria-hidden />
+                    {group.parent && <span className="text-muted-foreground">{group.parent} ·</span>}
                     {group.label}
                   </h3>
                   <div className="grid md:grid-cols-2 gap-6">
