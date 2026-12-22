@@ -42,6 +42,7 @@ import { DesktopBrowserSignIn } from "@/components/app/desktop-login";
 import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
+import { BusCard, BusScreen } from "@/components/app/bus";
 import { clearChatHistory } from "@/lib/chat-store";
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
@@ -116,7 +117,8 @@ function urlBase64ToUint8Array(base64: string) {
 
 // «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
 // мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Сургалт» — сургалтын материал (?tab=training); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
-// хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready)
+// хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready);
+// «Нүүр» дээрх автобусны байршил — газрын зураг (?bus=<id>)
 type Tab = "home" | "news" | "training" | "chat" | "phones";
 const TITLES: Record<Tab, string> = {
   home: "Зарлан мэдээлэх",
@@ -139,6 +141,7 @@ export function AlertApp() {
   // «Сайт»-д нээх хуудас (мэдэгдлээс, жишээ нь «Дурсамж»: /app?tab=news&page=/ahmad)
   const sitePage = params.get("page");
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
+  const bus = params.get("bus");
   const tab: Tab =
     chatWith || params.get("tab") === "chat"
       ? "chat"
@@ -281,6 +284,7 @@ export function AlertApp() {
           write={write}
           newsList={newsList}
           manage={manage}
+          bus={bus}
           sitePage={sitePage}
           ring={ring}
           apk={apk}
@@ -730,6 +734,7 @@ function ApprovedView({
   write,
   newsList,
   manage,
+  bus,
   sitePage,
   ring,
   apk,
@@ -741,6 +746,8 @@ function ApprovedView({
   write: string | null;
   newsList: boolean;
   manage: ManageView | null;
+  // Газрын зураг дээр харж буй автобус
+  bus: string | null;
   sitePage: string | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
@@ -844,7 +851,7 @@ function ApprovedView({
     } else window.history.replaceState(null, "", "/app?tab=chat");
   }, []);
   // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл — feed.requests нь зөвхөн тэдэнд ирдэг)
-  const overlay = Boolean(chatWith || newsId || write || (feed?.requests !== undefined && manage));
+  const overlay = Boolean(chatWith || newsId || write || bus || (feed?.requests !== undefined && manage));
   const switchTab = (next: Tab) => {
     // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
     if (overlay) {
@@ -918,6 +925,21 @@ function ApprovedView({
   // Зөвхөн хүний нөөц, админд (feed.requests нь тэдэнд л ирдэг)
   const isHr = feed?.requests !== undefined;
 
+  // Автобусны газрын зураг — «Буцах» нь өмнөх хуудас руу; өөр автобус сонгоход түүх өсгөхгүй
+  const openBus = useCallback((id: string) => {
+    pushed.current = true;
+    window.history.pushState(null, "", `/app?bus=${encodeURIComponent(id)}`);
+  }, []);
+  const selectBus = useCallback((id: string) => {
+    window.history.replaceState(null, "", `/app?bus=${encodeURIComponent(id)}`);
+  }, []);
+  const closeBus = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else window.history.replaceState(null, "", "/app");
+  }, []);
+
   /** 404 — мэдээллийг устгасан эсвэл хугацаа нь дууссан: дохио мөн зогсоно */
   async function ack(id: string) {
     const res = await fetch(`/api/app/alerts/${id}/ack`, { method: "POST" }).catch(() => null);
@@ -942,7 +964,7 @@ function ApprovedView({
       {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
       {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
-        {feed ? <HomeView feed={feed} push={push} apk={apk} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
+        {feed ? <HomeView feed={feed} push={push} apk={apk} shown={tab === "home"} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} onBus={openBus} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
       </div>
       {tab === "news" && newsList && (
         <NewsList version={newsVersion} notice={newsNotice} onOpen={openNews} onWrite={() => openWrite(null)} />
@@ -976,6 +998,7 @@ function ApprovedView({
       {isHr && manage === "duty" && <DutyManager onBack={closeManage} />}
       {isHr && manage === "alerts" && <AlertManager onBack={closeManage} />}
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
+      {bus && <BusScreen selected={bus} onBack={closeBus} onSelect={selectBus} />}
       {(desktop || !overlay) && <BottomNav
           tab={tab}
           unread={unread}
@@ -1092,23 +1115,28 @@ function BottomNav({
   );
 }
 
-/** «Нүүр»: утасны хүсэлт (хүний нөөц, админ), миний бүртгэл, дараагийн манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх */
+/** «Нүүр»: утасны хүсэлт (хүний нөөц, админ), миний бүртгэл, дараагийн манаа, автобус, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх */
 function HomeView({
   feed,
   push,
   apk,
+  shown,
   onChange,
   onAck,
   onRequests,
   onManage,
+  onBus,
 }: {
   feed: Feed;
   push: PushState;
   apk: number | null;
+  // «Нүүр» харагдаж байгаа эсэх (бусад хэсэгт нуугдаж үлддэг) — автобусны төлөвийг зөвхөн энэ үед шинэчилнэ
+  shown: boolean;
   onChange: () => void;
   onAck: (id: string) => Promise<boolean>;
   onRequests: (count: number) => void;
   onManage: (view: ManageView) => void;
+  onBus: (id: string) => void;
 }) {
   return (
     <>
@@ -1137,6 +1165,8 @@ function HomeView({
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 
       {feed.nextDuty && <NextDuty date={feed.nextDuty} />}
+
+      <BusCard shown={shown} onOpen={onBus} />
 
       <PushToggle push={push} soundTest={!apk} />
       <AndroidAppSection apk={apk} pushEnabled={feed.pushEnabled} />

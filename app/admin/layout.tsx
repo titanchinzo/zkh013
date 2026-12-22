@@ -34,6 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           { href: "/admin/devices", label: "Утасны бүртгэл" },
           { href: "/admin/alerts", label: "Зарлан мэдээлэх" },
           { href: "/admin/readiness", label: "Дохионы бэлэн байдал" },
+          { href: "/admin/bus", label: "Автобус" },
         ]
       : []),
     ...(role === "admin"
