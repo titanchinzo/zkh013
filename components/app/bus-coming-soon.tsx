@@ -1,6 +1,9 @@
 // «Автобус» хэсэг: GPS төхөөрөмжөөс анхны байршил ирэх хүртэл «Тун удахгүй» — шинэ жилийн хөдөлгөөнт зураг (цастай
 // шөнө, гэрэлтэй автобус зам дагуу явж, ард нь гацуур, цасан хүн, гэр өнгөрнө). Зураг SVG + CSS — гаднаас юу ч ачаалахгүй.
-// «Хөдөлгөөн багасгах» тохиргоотой утсанд хөдөлгөөнгүй.
+// Шинэ жилийн чимэглэл (гэрэл, малгай, хэлхээ, мэндчилгээ) зөвхөн баярын өдрүүдэд (lib/festive.ts) — бусад үед цастай
+// замаар явж буй энгийн автобус. «Хөдөлгөөн багасгах» тохиргоотой утсанд хөдөлгөөнгүй.
+
+import { isNewYearSeason } from "@/lib/festive";
 
 const W = 360;
 
@@ -22,14 +25,6 @@ const BULBS = [0, 180].flatMap((offset) =>
 const STARS = [
   [28, 40], [70, 22], [118, 48], [160, 30], [214, 52], [250, 26], [300, 44], [338, 64], [96, 76], [190, 70],
 ];
-
-/** Шинэ жилийн баяр (12-р сарын 15 – 1-р сарын 15, Улаанбаатарын цагаар) */
-function festive(now: number) {
-  const d = new Date(now + 8 * 3600_000);
-  const m = d.getUTCMonth() + 1;
-  const day = d.getUTCDate();
-  return (m === 12 && day >= 15) || (m === 1 && day <= 15);
-}
 
 const CSS = `
 .ny-scene .ny-fall { animation: ny-fall linear infinite; }
@@ -111,21 +106,21 @@ function Ger({ x, y }: { x: number; y: number }) {
 }
 
 /** Ард өнгөрөх зүйлс — хоёр давтагдаж тасралтгүй гүйнэ */
-function Scenery() {
+function Scenery({ party }: { party: boolean }) {
   return (
     <>
       <Pine x={22} y={162} s={0.9} />
       <Ger x={80} y={164} />
-      <Pine x={140} y={160} s={1.15} lights />
+      <Pine x={140} y={160} s={1.15} lights={party} />
       <Pine x={168} y={163} s={0.75} />
       <Snowman x={228} y={165} />
       <Pine x={290} y={161} s={1} />
-      <Pine x={322} y={164} s={0.7} lights />
+      <Pine x={322} y={164} s={0.7} lights={party} />
     </>
   );
 }
 
-function Bus() {
+function Bus({ party }: { party: boolean }) {
   return (
     <g transform="translate(118 126)">
       {/* Яндангийн утаа */}
@@ -143,21 +138,25 @@ function Bus() {
           <rect key={x} x={x} y={8} width={19} height={15} rx={3} fill="#dbeafe" />
         ))}
         <rect x={100} y={8} width={17} height={20} rx={3} fill="#bfdbfe" />
-        {/* Урд талын цэцгийн хэлхээ (гацуур) */}
-        <circle cx={109} cy={36} r={5} fill="none" stroke="#166534" strokeWidth={2.4} />
-        <circle cx={109} cy={31.5} r={1.4} fill="#ef4444" />
         <circle cx={119} cy={40} r={2.6} fill="#fde68a" />
-        {/* Дээврийн гэрлэн чимэглэл */}
-        <path d="M8 4 Q22 9 36 4 T64 4 T92 4 T116 4" fill="none" stroke="#334155" strokeWidth={0.7} />
-        {[12, 24, 36, 48, 60, 72, 84, 96, 108].map((x, i) => (
-          <circle key={x} cx={x} cy={5.5 + (i % 2) * 1.2} r={1.9} fill={BULB_COLORS[i % 4]} className="ny-blink" style={{ animationDelay: `${(i % 3) * 0.4}s` }} />
-        ))}
-        {/* Өвлийн өвгөний малгай */}
-        <g transform="translate(96 -6) rotate(14)">
-          <path d="M0 0 Q8 -16 22 -10 L18 0 Z" fill="#ef4444" />
-          <rect x={-2} y={-1} width={22} height={4} rx={2} fill="#f8fafc" />
-          <circle cx={23} cy={-10} r={2.6} fill="#f8fafc" />
-        </g>
+        {party && (
+          <g data-festive="bus">
+            {/* Урд талын цэцгийн хэлхээ (гацуур) */}
+            <circle cx={109} cy={36} r={5} fill="none" stroke="#166534" strokeWidth={2.4} />
+            <circle cx={109} cy={31.5} r={1.4} fill="#ef4444" />
+            {/* Дээврийн гэрлэн чимэглэл */}
+            <path d="M8 4 Q22 9 36 4 T64 4 T92 4 T116 4" fill="none" stroke="#334155" strokeWidth={0.7} />
+            {[12, 24, 36, 48, 60, 72, 84, 96, 108].map((x, i) => (
+              <circle key={x} cx={x} cy={5.5 + (i % 2) * 1.2} r={1.9} fill={BULB_COLORS[i % 4]} className="ny-blink" style={{ animationDelay: `${(i % 3) * 0.4}s` }} />
+            ))}
+            {/* Өвлийн өвгөний малгай */}
+            <g transform="translate(96 -6) rotate(14)">
+              <path d="M0 0 Q8 -16 22 -10 L18 0 Z" fill="#ef4444" />
+              <rect x={-2} y={-1} width={22} height={4} rx={2} fill="#f8fafc" />
+              <circle cx={23} cy={-10} r={2.6} fill="#f8fafc" />
+            </g>
+          </g>
+        )}
         <text x={56} y={41} textAnchor="middle" fontSize={7} fontWeight={700} fill="#f0fdf4" fontFamily="system-ui, sans-serif">
           013
         </text>
@@ -177,12 +176,18 @@ function Bus() {
 }
 
 export function BusComingSoon({ now }: { now: number }) {
-  const party = festive(now);
+  // Баярын өдрүүдэд (lib/festive.ts) мэндчилгээ
+  const party = isNewYearSeason(now);
   return (
     <section className="space-y-5" aria-label="Тун удахгүй">
       <style>{CSS}</style>
       <div className="ny-scene overflow-hidden rounded-2xl border border-border shadow-lg">
-        <svg viewBox={`0 0 ${W} 220`} className="block h-auto w-full" role="img" aria-label="Шинэ жилийн чимэглэлтэй автобус цастай замаар явж байна">
+        <svg
+          viewBox={`0 0 ${W} 220`}
+          className="block h-auto w-full"
+          role="img"
+          aria-label={party ? "Шинэ жилийн чимэглэлтэй автобус цастай замаар явж байна" : "Автобус цастай замаар явж байна"}
+        >
           <defs>
             <linearGradient id="ny-sky" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#0b1a33" />
@@ -197,16 +202,20 @@ export function BusComingSoon({ now }: { now: number }) {
           <circle cx={318} cy={34} r={14} fill="#fef9c3" />
           <circle cx={324} cy={29} r={12} fill="#13294a" />
           {/* Гэрлэн чимэглэл */}
-          <path d="M0 14 Q90 34 180 14 T360 14" fill="none" stroke="#64748b" strokeWidth={0.8} />
-          {BULBS.map((b, i) => (
-            <ellipse key={i} cx={b.x} cy={b.y + 3} rx={2.4} ry={3.2} fill={BULB_COLORS[i % 4]} className="ny-blink" style={{ animationDelay: `${(i % 4) * 0.3}s` }} />
-          ))}
+          {party && (
+            <g data-festive="sky">
+              <path d="M0 14 Q90 34 180 14 T360 14" fill="none" stroke="#64748b" strokeWidth={0.8} />
+              {BULBS.map((b, i) => (
+                <ellipse key={i} cx={b.x} cy={b.y + 3} rx={2.4} ry={3.2} fill={BULB_COLORS[i % 4]} className="ny-blink" style={{ animationDelay: `${(i % 4) * 0.3}s` }} />
+              ))}
+            </g>
+          )}
           {/* Цастай толгод */}
           <path d="M0 158 Q50 136 110 152 T230 146 T360 156 V220 H0 Z" fill="#dbe4ee" />
           <g className="ny-scroll">
-            <Scenery />
+            <Scenery party={party} />
             <g transform={`translate(${W} 0)`}>
-              <Scenery />
+              <Scenery party={party} />
             </g>
           </g>
           {/* Зам */}
@@ -214,7 +223,7 @@ export function BusComingSoon({ now }: { now: number }) {
           <path d={`M0 171 H${W} M0 201 H${W}`} stroke="#e2e8f0" strokeWidth={1.5} />
           <path d={`M0 186 H${W + 30}`} stroke="#facc15" strokeWidth={2} strokeDasharray="14 12" className="ny-road" />
           <rect y={202} width={W} height={18} fill="#e2e8f0" />
-          <Bus />
+          <Bus party={party} />
           {FLAKES.map((f, i) => (
             <circle
               key={i}
@@ -240,7 +249,7 @@ export function BusComingSoon({ now }: { now: number }) {
           Автобусанд GPS төхөөрөмж суурилуулж байна. Удахгүй автобус хаана явж байгаа, буудалд хэдэн минутад ирэхийг эндээс харна.
         </p>
         <ul className="flex flex-wrap justify-center gap-2 pt-1 text-xs font-semibold text-foreground" aria-label="Удахгүй нэмэгдэх">
-          {["🚌 Шууд байршил", "⏱ Буудал хүрэх хугацаа", "🗓 Хуваарь"].map((t) => (
+          {["🚌 Шууд байршил", "⏱ Буудал хүрэх хугацаа", "🔔 Ойртоход мэдэгдэнэ", "🗓 Хуваарь"].map((t) => (
             <li key={t} className="rounded-full border border-border bg-card px-3 py-1.5">
               {t}
             </li>

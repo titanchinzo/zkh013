@@ -43,6 +43,7 @@ import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { BusScreen, BusTab, RouteScreen } from "@/components/app/bus";
+import { NavSnowCap, NewYearCard, NewYearGarland, NewYearSnow, useNewYearSeason } from "@/components/app/new-year";
 import { clearChatHistory } from "@/lib/chat-store";
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
@@ -131,6 +132,8 @@ const TITLES: Record<Tab, string> = {
 
 export function AlertApp() {
   const [info, setInfo] = useState<DeviceInfo | null>(null);
+  // Шинэ жилийн баярын өдрүүд (жил бүр өөрөө — lib/festive.ts)
+  const newYear = useNewYearSeason();
   useDesktopSecrets(info?.key?.userId ?? null);
   const params = useSearchParams();
   const chatWith = params.get("chat");
@@ -248,6 +251,7 @@ export function AlertApp() {
         approved && !locked ? "pb-28 desktop:pb-8" : ""
       }`}
     >
+      {newYear && approved && !locked && <NewYearGarland />}
       <header className="flex items-center gap-3">
         <Image src="/logo.png" alt="" width={36} height={47} className={approved && !locked ? "desktop:hidden" : ""} />
         <div>
@@ -912,6 +916,7 @@ function ApprovedView({
   const newTraining = useNewMark(TRAINING_SEEN_KEY, feed?.training?.latestAt ?? null, tab === "training");
   // Мэдэгдлийн төлөв — дээд талын сануулга, нүүрний тэмдэг хоёулаа үүнийг ашиглана
   const push = usePush(feed ? feed.pushEnabled : null, load);
+  const newYear = useNewYearSeason();
   // «Сайт»: анх нээхэд л ачаална, дараа нь бусад хэсэгт шилжихэд нуугдаж үлдэнэ (уншиж байсан хуудас хэвээр)
   const siteShown = tab === "news" && !newsList && !newsId && !write;
   const [siteOpened, setSiteOpened] = useState(siteShown);
@@ -973,10 +978,24 @@ function ApprovedView({
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
+      {newYear && <NewYearSnow />}
       {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
       {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
-        {feed ? <HomeView feed={feed} push={push} apk={apk} onChange={load} onAck={ack} onRequests={setRequests} onManage={openManage} /> : <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>}
+        {feed ? (
+          <HomeView
+            feed={feed}
+            push={push}
+            apk={apk}
+            newYear={newYear}
+            onChange={load}
+            onAck={ack}
+            onRequests={setRequests}
+            onManage={openManage}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>
+        )}
       </div>
       {tab === "news" && newsList && (
         <NewsList version={newsVersion} notice={newsNotice} onOpen={openNews} onWrite={() => openWrite(null)} />
@@ -1021,6 +1040,7 @@ function ApprovedView({
           training={newTraining}
           requests={requests ?? feed?.requests ?? 0}
           canAdmin={feed?.news?.role != null}
+          newYear={newYear}
           onTab={switchTab}
         />}
     </>
@@ -1041,6 +1061,7 @@ function BottomNav({
   training,
   requests,
   canAdmin,
+  newYear,
   onTab,
 }: {
   tab: Tab;
@@ -1051,6 +1072,8 @@ function BottomNav({
   requests: number;
   // Эрхтэй (админ, хүний нөөц, хянагч, нийтлэгч) — компьютерийн апп дээр вэбийн бүрэн удирдлагын самбар руу холбоос
   canAdmin: boolean;
+  // Шинэ жилийн баяр — дээд ирмэг дээр цас
+  newYear: boolean;
   onTab: (tab: Tab) => void;
 }) {
   const item = (t: Tab) =>
@@ -1063,6 +1086,7 @@ function BottomNav({
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Аппын цэс"
     >
+      {newYear && <NavSnowCap />}
       {/* h-14 — «Сайт»-ын iframe яг үүний дээр хүртэл (components/app/site-frame.tsx). Компьютерт зүүн талын босоо цэс */}
       <div className="mx-auto flex h-14 max-w-md desktop:h-full desktop:max-w-none desktop:flex-col desktop:gap-1 desktop:py-4">
         <Image src="/logo.png" alt="" width={34} height={44} className="mx-auto mb-3 hidden desktop:-order-2 desktop:block" />
@@ -1139,6 +1163,7 @@ function HomeView({
   feed,
   push,
   apk,
+  newYear,
   onChange,
   onAck,
   onRequests,
@@ -1147,6 +1172,7 @@ function HomeView({
   feed: Feed;
   push: PushState;
   apk: number | null;
+  newYear: boolean;
   onChange: () => void;
   onAck: (id: string) => Promise<boolean>;
   onRequests: (count: number) => void;
@@ -1175,6 +1201,8 @@ function HomeView({
           <HrTools onOpen={onManage} />
         </div>
       )}
+
+      {newYear && <NewYearCard />}
 
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 
