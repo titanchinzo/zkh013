@@ -3,7 +3,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { connectToDatabase } from "@/lib/mongodb";
 import Bus from "@/lib/models/Bus";
 import BusPoint from "@/lib/models/BusPoint";
+import BusRoute from "@/lib/models/BusRoute";
 import { BUS_TRAIL_KEEP_S, BUS_TRAIL_MS, type BusPosition, type BusView } from "@/lib/bus-shared";
+import { ROUTE_LIMITS, distanceM, type LatLon, type RouteView } from "@/lib/bus-route-shared";
 
 // Автобусны GPS төхөөрөмж байршлаа https://unit013.mn/api/bus/<түлхүүр> руу илгээнэ (app/api/bus/[token]/route.ts).
 // Сервер Cloudflare Tunnel-ийн ард тул зөвхөн HTTP(S)-ээр хүлээж авна. Ойлгодог хэлбэрүүд:
@@ -166,6 +168,22 @@ export function toPosition(last: LastDoc | undefined | null): BusPosition | null
 
 // Газрын зураг дээрх замын цэгийн дээд тоо (5 секунд тутам илгээвэл 30 минутад 360 цэг)
 const TRAIL_MAX = 150;
+// Дундаж хурдыг сүүлийн 5 минутын замаас
+const PACE_MS = 5 * 60_000;
+
+type TrailPoint = { lat: number; lon: number; at: Date };
+
+/** Сүүлийн 5 минутад явсан зай / хугацаа, км/ц (1 минутаас бага зам бол null) */
+function pace(points: TrailPoint[]): number | null {
+  const end = points.at(-1);
+  if (!end) return null;
+  const recent = points.filter((p) => end.at.getTime() - p.at.getTime() <= PACE_MS);
+  const span = end.at.getTime() - recent[0].at.getTime();
+  if (span < 60_000) return null;
+  let meters = 0;
+  for (let i = 1; i < recent.length; i++) meters += distanceM([recent[i - 1].lat, recent[i - 1].lon], [recent[i].lat, recent[i].lon]);
+  return Math.round((meters / span) * 3600 * 10) / 10;
+}
 
 /** Аппад: идэвхтэй автобусууд, сүүлийн байршил, сүүлийн 30 минутын зам */
 export async function listBusesForApp(): Promise<BusView[]> {
@@ -177,20 +195,115 @@ export async function listBusesForApp(): Promise<BusView[]> {
   if (!buses.length) return [];
   const points = await BusPoint.find({ bus: { $in: buses.map((b) => b._id) }, at: { $gte: new Date(Date.now() - BUS_TRAIL_MS) } })
     .sort({ at: 1 })
-    .select("bus lat lon")
-    .lean<{ bus: unknown; lat: number; lon: number }[]>();
-  const trails = new Map<string, [number, number][]>();
+    .select("bus lat lon at")
+    .lean<(TrailPoint & { bus: unknown })[]>();
+  const trails = new Map<string, TrailPoint[]>();
   for (const p of points) {
     const key = String(p.bus);
     const list = trails.get(key) ?? [];
-    list.push([p.lat, p.lon]);
+    list.push(p);
     trails.set(key, list);
   }
   return buses.map((b) => {
     const all = trails.get(String(b._id)) ?? [];
     // Олон цэгтэй бол жигд сийрэгжүүлнэ (сүүлийн цэгийг үлдээнэ)
     const step = Math.ceil(all.length / TRAIL_MAX);
-    const trail = step > 1 ? all.filter((_, i) => i % step === 0 || i === all.length - 1) : all;
-    return { id: String(b._id), name: b.name, plate: b.plate ?? "", note: b.note ?? "", last: toPosition(b.last), trail };
+    const trail = (step > 1 ? all.filter((_, i) => i % step === 0 || i === all.length - 1) : all).map((p) => [p.lat, p.lon] as LatLon);
+    return { id: String(b._id), name: b.name, plate: b.plate ?? "", note: b.note ?? "", last: toPosition(b.last), trail, pace: pace(all) };
   });
+}
+
+type RouteDoc = {
+  _id: unknown;
+  code?: string;
+  name: string;
+  color?: string;
+  note?: string;
+  stops?: { name: string; lat: number; lon: number }[];
+  path?: number[][];
+  times?: string[];
+  returnTimes?: string[];
+  bus?: unknown;
+  active?: boolean;
+};
+
+export function toRouteView(r: RouteDoc, activeBuses: Set<string> | null): RouteView {
+  const bus = r.bus ? String(r.bus) : null;
+  return {
+    id: String(r._id),
+    code: r.code ?? "",
+    name: r.name,
+    color: r.color ?? "",
+    note: r.note ?? "",
+    stops: (r.stops ?? []).map((s) => ({ name: s.name, lat: s.lat, lon: s.lon })),
+    path: (r.path ?? []).map((p) => [p[0], p[1]] as LatLon),
+    times: r.times ?? [],
+    returnTimes: r.returnTimes ?? [],
+    busId: bus && (!activeBuses || activeBuses.has(bus)) ? bus : null,
+  };
+}
+
+/** Аппад: идэвхтэй чиглэлүүд — автобус нь унтраалттай бол busId = null */
+export async function listRoutesForApp(buses: BusView[]): Promise<RouteView[]> {
+  await connectToDatabase();
+  const routes = await BusRoute.find({ active: true }).sort({ createdAt: 1 }).limit(ROUTE_LIMITS.routes).lean<RouteDoc[]>();
+  const active = new Set(buses.map((b) => b.id));
+  return routes.map((r) => toRouteView(r, active));
+}
+
+/** «Автобус» хэсэг аппын цэсэнд харагдах эсэх — идэвхтэй автобус эсвэл чиглэл байвал */
+export async function hasBusContent(): Promise<boolean> {
+  await connectToDatabase();
+  return Boolean((await Bus.exists({ active: true })) || (await BusRoute.exists({ active: true })));
+}
+
+/** Douglas–Peucker: шугамын хэлбэрийг хадгалж цэгийг цөөлнө (tolerance — метр) */
+function simplify(pts: LatLon[], tolerance: number): LatLon[] {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const k = Math.cos(pts[a][0] * (Math.PI / 180));
+    const ax = pts[a][1] * k;
+    const bx = pts[b][1] * k;
+    const len = Math.hypot(bx - ax, pts[b][0] - pts[a][0]);
+    let worst = -1;
+    let worstD = 0;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i][1] * k;
+      // Шулуунаас хэр хол (градусаар), дараа нь метр рүү
+      const d = len
+        ? Math.abs((bx - ax) * (pts[a][0] - pts[i][0]) - (ax - px) * (pts[b][0] - pts[a][0])) / len
+        : Math.hypot(px - ax, pts[i][0] - pts[a][0]);
+      if (d > worstD) {
+        worstD = d;
+        worst = i;
+      }
+    }
+    if (worst > 0 && worstD * 111_195 > tolerance) {
+      keep[worst] = 1;
+      stack.push([a, worst], [worst, b]);
+    }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+/** Хүний нөөц: автобусны тухайн хугацаанд явсан зам — чиглэлийн шугам болгоно (цэгийн тоог хязгаарт багтаана) */
+export async function busTrack(busId: unknown, from: Date, to: Date): Promise<LatLon[]> {
+  await connectToDatabase();
+  const points = await BusPoint.find({ bus: busId, at: { $gte: from, $lte: to } })
+    .sort({ at: 1 })
+    .limit(20_000)
+    .select("lat lon")
+    .lean<{ lat: number; lon: number }[]>();
+  const all = points.map((p) => [Math.round(p.lat * 1e6) / 1e6, Math.round(p.lon * 1e6) / 1e6] as LatLon);
+  let tolerance = 6;
+  let out = simplify(all, tolerance);
+  while (out.length > ROUTE_LIMITS.path) {
+    tolerance *= 1.6;
+    out = simplify(all, tolerance);
+  }
+  return out;
 }

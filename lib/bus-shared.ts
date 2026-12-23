@@ -22,6 +22,8 @@ export type BusView = {
   last: BusPosition | null;
   // Сүүлийн 30 минутын зам, хуучнаас шинэ рүү: [өргөрөг, уртраг][]
   trail: [number, number][];
+  // Сүүлийн 5 минутын дундаж хурд, км/ц — буудал хүрэх хугацааг тооцоход (мэдэгдэхгүй бол null)
+  pace: number | null;
 };
 
 export type BusStatus = "none" | "offline" | "moving" | "stopped";

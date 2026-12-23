@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { RoutesSection } from "@/components/hr/bus-routes";
 import { BUS_LIMITS, agoLabel, busStatusLine, type BusPosition } from "@/lib/bus-shared";
 import { usePolling } from "@/lib/use-polling";
 
-// Автобус нэмэх, засах, GPS төхөөрөмжийн хаяг (түлхүүр) авах — хүний нөөц, админ (/admin/bus).
-// Түлхүүрийг сервер хадгалдаггүй тул зөвхөн нэмэх, «Шинэ түлхүүр» дарах үед нэг удаа харагдана.
+// Автобус нэмэх, засах, GPS төхөөрөмжийн хаяг (түлхүүр) авах, чиглэл (буудал, зам, хуваарь) — хүний нөөц, админ
+// (/admin/bus). Түлхүүрийг сервер хадгалдаггүй тул зөвхөн нэмэх, «Шинэ түлхүүр» дарах үед нэг удаа харагдана.
 
 type BusRow = {
   id: string;
@@ -173,6 +174,8 @@ export function BusPanel() {
         <BusFields />
         <button className={primary} disabled={busy === "new"}>Нэмэх</button>
       </form>
+
+      <RoutesSection buses={buses} />
     </div>
   );
 }

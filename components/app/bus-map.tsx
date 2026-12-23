@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { busStatus, type BusView } from "@/lib/bus-shared";
+import type { LatLon, RouteStop } from "@/lib/bus-route-shared";
 
 // Автобусны байршлыг газрын зураг дээр (OpenStreetMap, Leaflet). Leaflet нь window-оос хамаардаг тул хөтөч дээр л
-// ачаална. Сонгосон автобусыг дагаж төвлөрнө; хэрэглэгч зургийг чирвэл дагахаа болиод «Автобус руу» товч гарна.
+// ачаална. Чиглэлгүй автобус: сонгосон автобусыг дагаж төвлөрнө. Чиглэл: эхлээд бүх замыг харуулж, «Автобус руу»
+// дарвал автобусыг дагана. Хэрэглэгч зургийг чирвэл дагахаа болино.
 
 const UB: [number, number] = [47.918, 106.917];
 const GREEN = "#22c55e";
@@ -43,20 +45,43 @@ function label(name: string) {
   return el;
 }
 
+/** Чиглэлийн шугам, буудлууд. next — дараагийн буудал (томоор). focus — жагсаалтаас дарсан буудал руу төвлөрөх */
+export type RouteOverlay = {
+  color: string;
+  line: LatLon[];
+  stops: RouteStop[];
+  next: number | null;
+  focus: { index: number; seq: number } | null;
+};
+
 type MapState = {
   L: typeof Leaflet;
   map: Leaflet.Map;
   markers: Map<string, Leaflet.Marker>;
   trails: Map<string, Leaflet.Polyline>;
+  route: Leaflet.LayerGroup;
+  stops: Leaflet.CircleMarker[];
 };
 
-export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; selected: string | null; className?: string }) {
+export function BusMap({
+  buses,
+  selected,
+  route = null,
+  className = "",
+}: {
+  buses: BusView[];
+  selected: string | null;
+  route?: RouteOverlay | null;
+  className?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const state = useRef<MapState | null>(null);
   const [ready, setReady] = useState(false);
+  // Чиглэлтэй үед эхлээд бүх зам харагдана (автобусыг дагахгүй)
+  const routeMode = route !== null;
   // Сонгосон автобусыг дагах эсэх — хэрэглэгч зургийг чирэхэд унтарна
-  const follow = useRef(true);
-  const [following, setFollowing] = useState(true);
+  const follow = useRef(!routeMode);
+  const [following, setFollowing] = useState(!routeMode);
   const centered = useRef(false);
 
   useEffect(() => {
@@ -71,7 +96,7 @@ export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; 
         follow.current = false;
         setFollowing(false);
       });
-      state.current = { L, map, markers: new Map(), trails: new Map() };
+      state.current = { L, map, markers: new Map(), trails: new Map(), route: L.layerGroup().addTo(map), stops: [] };
       setReady(true);
     });
     return () => {
@@ -80,6 +105,54 @@ export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; 
       state.current = null;
     };
   }, []);
+
+  // Чиглэлийн шугам, буудлууд — өөрчлөгдөх үед л дахин зурна
+  const lineKey = route ? JSON.stringify([route.color, route.line, route.stops, route.next]) : "";
+  useEffect(() => {
+    const s = state.current;
+    if (!ready || !s) return;
+    const { L, map } = s;
+    s.route.clearLayers();
+    s.stops = [];
+    if (!route || route.line.length < 2) return;
+    L.polyline(route.line, { color: route.color, weight: 6, opacity: 0.85 }).addTo(s.route);
+    const last = route.stops.length - 1;
+    route.stops.forEach((stop, i) => {
+      const next = i === route.next;
+      const terminal = i === 0 || i === last;
+      const marker = L.circleMarker([stop.lat, stop.lon], {
+        radius: next ? 9 : terminal ? 7 : 6,
+        color: route.color,
+        weight: 3,
+        fillColor: next ? route.color : "#ffffff",
+        fillOpacity: 1,
+      }).addTo(s.route);
+      // Эхний, эцсийн буудлын нэр байнга; бусад нь дарахад
+      marker.bindTooltip(label(stop.name), { permanent: terminal, direction: "top", offset: [0, -8], className: "bus-stop-label" });
+      s.stops.push(marker);
+    });
+    if (!centered.current) {
+      map.fitBounds(L.latLngBounds(route.line), { padding: [28, 28], maxZoom: 16 });
+      centered.current = true;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lineKey covers the route contents
+  }, [ready, lineKey]);
+
+  // Жагсаалтаас буудал дарахад тэр буудал руу
+  const focusSeq = route?.focus?.seq ?? 0;
+  useEffect(() => {
+    const s = state.current;
+    const focus = route?.focus;
+    if (!ready || !s || !focus) return;
+    const stop = route.stops[focus.index];
+    if (!stop) return;
+    follow.current = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to a stop tapped in the list
+    setFollowing(false);
+    s.map.setView([stop.lat, stop.lon], Math.max(s.map.getZoom(), 16));
+    s.stops[focus.index]?.openTooltip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a stop is tapped
+  }, [ready, focusSeq]);
 
   useEffect(() => {
     const s = state.current;
@@ -101,6 +174,8 @@ export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; 
         marker.setIcon(icon);
       }
       marker.setZIndexOffset(bus.id === selected ? 1000 : 0);
+      // Чиглэлийн шугам дээр явсан замыг давхар зурахгүй
+      if (routeMode) continue;
       const path = [...bus.trail, at];
       const line = trails.get(bus.id);
       if (line) line.setLatLngs(path);
@@ -122,13 +197,13 @@ export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; 
         centered.current = true;
       }
     }
-  }, [buses, selected, ready]);
+  }, [buses, selected, ready, routeMode]);
 
+  const target = buses.find((b) => b.id === selected && b.last) ?? buses.find((b) => b.last);
   function recenter() {
     follow.current = true;
     setFollowing(true);
     const s = state.current;
-    const target = buses.find((b) => b.id === selected && b.last) ?? buses.find((b) => b.last);
     if (s && target?.last) s.map.setView([target.last.lat, target.last.lon], Math.max(s.map.getZoom(), 15));
   }
 
@@ -136,7 +211,7 @@ export function BusMap({ buses, selected, className = "" }: { buses: BusView[]; 
     // isolate — Leaflet-ийн давхаргууд (z-index 400–1000) цонхны толгой дээр гарахгүй
     <div className={`relative isolate ${className}`}>
       <div ref={box} className="size-full" aria-label="Автобусны байршлын газрын зураг" />
-      {!following && (
+      {!following && target && (
         <button
           onClick={recenter}
           className="absolute bottom-6 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg"

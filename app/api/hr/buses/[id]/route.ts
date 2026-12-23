@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Bus from "@/lib/models/Bus";
 import BusPoint from "@/lib/models/BusPoint";
+import BusRoute from "@/lib/models/BusRoute";
 import { getActor } from "@/lib/actor";
 import { isHrRole } from "@/lib/roles";
 import { newBusToken } from "@/lib/bus";
@@ -34,7 +35,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return matchedCount ? NextResponse.json({ ok: true }) : NextResponse.json(NOT_FOUND, { status: 404 });
 }
 
-/** Автобусыг явсан замын хамт устгана */
+/** Автобусыг явсан замын хамт устгана — чиглэлүүд нь «автобус оноогоогүй» болно */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor || !isHrRole(actor.role)) return NextResponse.json(FORBIDDEN, { status: 403 });
@@ -43,6 +44,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   await connectToDatabase();
   const { deletedCount } = await Bus.deleteOne({ _id: id });
   if (!deletedCount) return NextResponse.json(NOT_FOUND, { status: 404 });
-  await BusPoint.deleteMany({ bus: id });
+  await Promise.all([BusPoint.deleteMany({ bus: id }), BusRoute.updateMany({ bus: id }, { $set: { bus: null } })]);
   return NextResponse.json({ ok: true });
 }

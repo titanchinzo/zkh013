@@ -7,6 +7,7 @@ import News from "@/lib/models/News";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { canReview, isHrRole } from "@/lib/roles";
 import Device from "@/lib/models/Device";
+import { hasBusContent } from "@/lib/bus";
 
 async function newsBadge(userId: string) {
   const { role } = await userRole(userId);
@@ -30,9 +31,10 @@ export async function GET() {
   const device = await getApprovedDevice();
   if (!device) return NextResponse.json({ error: "Энэ утсыг хүний нөөц зөвшөөрөөгүй байна" }, { status: 403 });
 
-  const [news, training] = await Promise.all([
+  const [news, training, bus] = await Promise.all([
     newsBadge(device.userId),
     TrainingMaterial.findOne().sort({ createdAt: -1 }).select("createdAt").lean<{ createdAt: Date }>(),
+    hasBusContent(),
   ]);
   const today = todayUb();
   const start = weekStart(today);
@@ -104,6 +106,8 @@ export async function GET() {
     news,
     // «Сургалт» хэсгийн тэмдэг: шинэ сургалтын материал нэмэгдсэн эсэх
     training: { latestAt: training?.createdAt ?? null },
+    // «Автобус» хэсэг цэсэнд харагдах эсэх (идэвхтэй автобус, чиглэл байвал)
+    bus,
     // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
     ...(isHrRole(news.role) ? { requests: await Device.countDocuments({ status: "pending" }) } : {}),
     nextDuty: next?.date ?? null,
