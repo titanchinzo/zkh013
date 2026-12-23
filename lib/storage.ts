@@ -2,8 +2,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { del, put } from "@vercel/blob";
+import { del, head, put } from "@vercel/blob";
 import { isLocalUploadUrl, isVercelBlobUrl, LOCAL_UPLOAD_PREFIX } from "@/lib/images";
+import { songType } from "@/lib/songs";
 import { UPLOAD_KINDS, type UploadKind } from "@/lib/uploads";
 
 // Файл хадгалах газар: UPLOAD_DIR тохируулсан бол серверийн дискэнд (/uploads/... хаягаар нээгдэнэ),
@@ -55,6 +56,16 @@ export async function deleteFile(url: string) {
   } else if (isVercelBlobUrl(url)) {
     await del(url);
   }
+}
+
+/** Хадгалсан файлын хэмжээ (байт); тийм файл байхгүй бол null — оруулж дуусаагүй, бусдын хаягийг бүртгэхгүй */
+export async function storedFileSize(url: string): Promise<number | null> {
+  if (isLocalUploadUrl(url)) {
+    const full = localFilePath(url.slice(LOCAL_UPLOAD_PREFIX.length));
+    const info = full ? await stat(/*turbopackIgnore: true*/ full).catch(() => null) : null;
+    return info?.isFile() ? info.size : null;
+  }
+  return isVercelBlobUrl(url) ? ((await head(url).catch(() => null))?.size ?? null) : null;
 }
 
 /* ---------- Чатын хувийн файл ---------- */
@@ -128,6 +139,8 @@ const SIGNATURES: Record<string, (b: Buffer) => boolean> = {
   mp4: (b) => ascii(b, 4, 8) === "ftyp",
   mov: (b) => ["ftyp", "moov", "mdat", "wide", "free", "skip"].includes(ascii(b, 4, 8)),
   webm: (b) => b.length >= 4 && b.readUInt32BE(0) === 0x1a45dfa3,
+  mp3: (b) => songType(b) === "audio/mpeg",
+  m4a: (b) => songType(b) === "audio/mp4",
   pdf: (b) => ascii(b, 0, 5) === "%PDF-",
   docx: isZip,
   xlsx: isZip,

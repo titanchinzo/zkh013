@@ -43,9 +43,9 @@ import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { BusScreen, BusTab, RouteScreen } from "@/components/app/bus";
-import { NavSnowCap, NewYearCard, NewYearGarland } from "@/components/app/new-year";
-import { NewYearSnow, useNewYearSeason } from "@/components/new-year";
-import { NewYearMusic } from "@/components/new-year-music";
+import { FestiveCap, FestiveCard, FestivePhoto, FestiveWelcome } from "@/components/festive/app";
+import { FestiveGarland, FestiveSky } from "@/components/festive/decor";
+import { FestiveMusic } from "@/components/festive/music";
 import { clearChatHistory } from "@/lib/chat-store";
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
@@ -134,8 +134,6 @@ const TITLES: Record<Tab, string> = {
 
 export function AlertApp() {
   const [info, setInfo] = useState<DeviceInfo | null>(null);
-  // Шинэ жилийн баярын өдрүүд (жил бүр өөрөө — lib/festive.ts)
-  const newYear = useNewYearSeason();
   useDesktopSecrets(info?.key?.userId ?? null);
   const params = useSearchParams();
   const chatWith = params.get("chat");
@@ -167,6 +165,7 @@ export function AlertApp() {
   const [unlocked, setUnlocked] = useState(false);
   const lockState = info?.lock ?? null;
   const locked = approved && lockState !== "off" && (lockState !== "open" || !unlocked);
+  const { desktop, wide } = useDesktopLayout();
 
   const load = useCallback(async () => {
     const res = await fetch("/api/app/device", { cache: "no-store" }).catch(() => null);
@@ -248,20 +247,24 @@ export function AlertApp() {
   return (
     // Компьютерийн апп (desktop:): зүүн талын цэсний (w-20) баруун талд, голдоо өргөн агуулга — утасных шиг нарийн багана биш
     <div className={approved && !locked ? "desktop:pl-20" : ""}>
+    {/* Баярын өдрүүдэд (жил бүр өөрөө — lib/festive.ts) дээд талын чимэглэл. Өргөн цонхны чатад хоосон талбартаа (доор) */}
+    {approved && !locked && !(wide && tab === "chat") && (
+      <FestiveGarland className="relative mx-auto -mb-5 max-w-md desktop:max-w-none" />
+    )}
+    {/* [&>.fixed]:m-0 — space-y-ийн зай дэлгэцэд бэхэлсэн давхаргуудыг (тэнгэр, бүтэн цонх) доод захаас нь дутуу зогсоодог */}
     <div
-      className={`mx-auto max-w-md px-4 py-6 space-y-6 desktop:max-w-3xl desktop:px-8 desktop:py-8 ${
+      className={`mx-auto max-w-md px-4 py-6 space-y-6 [&>.fixed]:m-0 desktop:max-w-3xl desktop:px-8 desktop:py-8 ${
         approved && !locked ? "pb-28 desktop:pb-8" : ""
       }`}
     >
-      {newYear && approved && !locked && <NewYearGarland />}
       <header className="flex items-center gap-3">
         <Image src="/logo.png" alt="" width={36} height={47} className={approved && !locked ? "desktop:hidden" : ""} />
         <div>
           <p className="text-xs text-muted-foreground">Зэвсэгт хүчний 013 дугаар анги</p>
           <h1 className="text-xl font-bold text-foreground">{approved ? TITLES[tab] : TITLES.home}</h1>
         </div>
-        {/* Шинэ жилийн дуу — түгжээтэй үед тоглохгүй (тайлахад үргэлжилнэ), дохио дуугарахад зогсоно */}
-        {newYear && approved && !locked && <NewYearMusic placement="header" />}
+        {/* Баярын дуу — түгжээтэй үед тоглохгүй (тайлахад үргэлжилнэ), дохио дуугарахад зогсоно. Компьютерт зүүн цэсэнд */}
+        {approved && !locked && !desktop && <FestiveMusic placement="header" />}
       </header>
 
       <InstallHint />
@@ -920,7 +923,6 @@ function ApprovedView({
   const newTraining = useNewMark(TRAINING_SEEN_KEY, feed?.training?.latestAt ?? null, tab === "training");
   // Мэдэгдлийн төлөв — дээд талын сануулга, нүүрний тэмдэг хоёулаа үүнийг ашиглана
   const push = usePush(feed ? feed.pushEnabled : null, load);
-  const newYear = useNewYearSeason();
   // «Сайт»: анх нээхэд л ачаална, дараа нь бусад хэсэгт шилжихэд нуугдаж үлдэнэ (уншиж байсан хуудас хэвээр)
   const siteShown = tab === "news" && !newsList && !newsId && !write;
   const [siteOpened, setSiteOpened] = useState(siteShown);
@@ -982,7 +984,7 @@ function ApprovedView({
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
-      {newYear && <NewYearSnow />}
+      <FestiveSky fireworks={tab === "home"} />
       {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
       {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
@@ -991,7 +993,6 @@ function ApprovedView({
             feed={feed}
             push={push}
             apk={apk}
-            newYear={newYear}
             onChange={load}
             onAck={ack}
             onRequests={setRequests}
@@ -1017,12 +1018,13 @@ function ApprovedView({
       {write && <NewsWrite key={write} id={write === "new" ? null : write} onBack={closeNews} onDone={newsChanged} />}
       {tab === "chat" && (!chatWith || wide) && (
         // Өргөн цонхонд жагсаалт зүүн талд (w-80) үлдэж, яриа баруун талд нээгдэнэ
-        <div className="desktop-wide:fixed desktop-wide:inset-y-0 desktop-wide:left-20 desktop-wide:z-30 desktop-wide:w-80 desktop-wide:overflow-y-auto desktop-wide:border-r desktop-wide:border-border desktop-wide:bg-background desktop-wide:px-3 desktop-wide:py-6">
+        <div className="desktop-wide:fixed desktop-wide:inset-y-0 desktop-wide:left-20 desktop-wide:m-0 desktop-wide:z-30 desktop-wide:w-80 desktop-wide:overflow-y-auto desktop-wide:border-r desktop-wide:border-border desktop-wide:bg-background desktop-wide:px-3 desktop-wide:py-6">
           <ChatList onOpen={openChat} onUnread={setUnread} selected={chatWith} />
         </div>
       )}
       {tab === "chat" && !chatWith && wide && (
         <div className="fixed inset-y-0 left-[25rem] right-0 z-20 flex flex-col items-center justify-center gap-2 bg-background text-muted-foreground">
+          <FestiveWelcome />
           <MessageCircle className="size-10" aria-hidden />
           <p className="text-sm">Чатлах хүнээ зүүн талаас сонгоно уу</p>
         </div>
@@ -1044,7 +1046,7 @@ function ApprovedView({
           training={newTraining}
           requests={requests ?? feed?.requests ?? 0}
           canAdmin={feed?.news?.role != null}
-          newYear={newYear}
+          desktop={desktop}
           onTab={switchTab}
         />}
     </>
@@ -1065,7 +1067,7 @@ function BottomNav({
   training,
   requests,
   canAdmin,
-  newYear,
+  desktop,
   onTab,
 }: {
   tab: Tab;
@@ -1076,8 +1078,7 @@ function BottomNav({
   requests: number;
   // Эрхтэй (админ, хүний нөөц, хянагч, нийтлэгч) — компьютерийн апп дээр вэбийн бүрэн удирдлагын самбар руу холбоос
   canAdmin: boolean;
-  // Шинэ жилийн баяр — дээд ирмэг дээр цас
-  newYear: boolean;
+  desktop: boolean;
   onTab: (tab: Tab) => void;
 }) {
   const item = (t: Tab) =>
@@ -1090,9 +1091,9 @@ function BottomNav({
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Аппын цэс"
     >
-      {newYear && <NavSnowCap />}
+      <FestiveCap />
       {/* h-14 — «Сайт»-ын iframe яг үүний дээр хүртэл (components/app/site-frame.tsx). Компьютерт зүүн талын босоо цэс */}
-      <div className="mx-auto flex h-14 max-w-md desktop:h-full desktop:max-w-none desktop:flex-col desktop:gap-1 desktop:py-4">
+      <div className="mx-auto flex h-14 max-w-md desktop:h-full desktop:max-w-none desktop:flex-col desktop:gap-1 desktop:overflow-y-auto desktop:py-4 desktop:[scrollbar-width:none]">
         <Image src="/logo.png" alt="" width={34} height={44} className="mx-auto mb-3 hidden desktop:-order-2 desktop:block" />
         <button onClick={() => onTab("home")} className={item("home")} aria-current={tab === "home" ? "page" : undefined}>
           <span className="relative">
@@ -1157,6 +1158,7 @@ function BottomNav({
             Удирдлага
           </a>
         )}
+        {desktop && <FestiveMusic placement="rail" />}
       </div>
     </nav>
   );
@@ -1167,7 +1169,6 @@ function HomeView({
   feed,
   push,
   apk,
-  newYear,
   onChange,
   onAck,
   onRequests,
@@ -1176,7 +1177,6 @@ function HomeView({
   feed: Feed;
   push: PushState;
   apk: number | null;
-  newYear: boolean;
   onChange: () => void;
   onAck: (id: string) => Promise<boolean>;
   onRequests: (count: number) => void;
@@ -1206,7 +1206,7 @@ function HomeView({
         </div>
       )}
 
-      {newYear && <NewYearCard />}
+      <FestiveCard />
 
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 
@@ -1247,6 +1247,8 @@ function HomeView({
       ))}
 
       {feed.person?.canRegister && <RegistrarSection />}
+
+      <FestivePhoto />
     </>
   );
 }

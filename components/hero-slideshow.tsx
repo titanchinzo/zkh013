@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Camera, MapPin } from "lucide-react";
+import type { Photo } from "@/components/festive/themes";
 import { canOptimizeImage } from "@/lib/images";
 
 export type HeroSlide = {
@@ -11,6 +13,8 @@ export type HeroSlide = {
   // Мэдээний зураг бол гарчиг, холбоосыг нь харуулна
   newsTitle?: string;
   newsHref?: string;
+  // Баярын гэрэл зураг бол хаана авсныг, эзнийг нь харуулна
+  photo?: Photo;
 };
 
 const INTERVAL_MS = 6000;
@@ -75,6 +79,25 @@ export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = fal
               <span className="text-primary font-semibold mr-2">{newsLabel}</span>
               {current.newsTitle}
             </Link>
+          )}
+          {current?.photo && (
+            <a
+              href={current.photo.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-bayar="credit"
+              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white/90 transition-colors hover:text-white"
+            >
+              {/* Монгол бичгийн горимд кирилл нэргүй */}
+              {!vertical && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="size-3.5" aria-hidden /> {current.photo.place}
+                </span>
+              )}
+              <span className="flex items-center gap-1">
+                <Camera className="size-3.5" aria-label="Гэрэл зураг" /> {current.photo.credit}
+              </span>
+            </a>
           )}
           <div className="flex gap-2">
             {slides.map((slide, i) => (

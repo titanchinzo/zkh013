@@ -6,7 +6,9 @@ import { SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { MGL_FONT_URL } from "@/lib/mgl/shared";
 import { getScript } from "@/lib/mgl/server";
 import { IN_APP_SCRIPT } from "@/lib/in-app";
-import { SiteNewYear } from "@/components/new-year";
+import { SiteFestive } from "@/components/festive/decor";
+import { getFestiveSettings } from "@/lib/festive-settings";
+import { FestiveProvider } from "@/lib/use-festive";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -45,6 +47,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // MN — кирилл, MGL — монгол бичиг (босоо). Цэсний MN/MGL товчоор солигдоно.
   const script = await getScript();
+  // Баярын үед ямар дуу тоглох, аль баярыг харуулахгүй — админы «Баяр, дуу» хуудасны сонголт (санах ойгоос)
+  const festive = JSON.stringify(await getFestiveSettings());
 
   return (
     <ClerkProvider>
@@ -76,9 +80,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <meta name="google" content="notranslate" />
             </>
           )}
-          {children}
-          {/* Шинэ жилийн баярын өдрүүдэд (lib/festive.ts) сайтын бүх хуудсанд цас, шинэ жилийн дуу */}
-          <SiteNewYear />
+          <FestiveProvider settings={festive}>
+            {children}
+            {/* Баярын өдрүүдэд (lib/festive.ts) сайтын бүх хуудсанд цас, дэлбээ, бөмбөлөг г.м болон баярын дуу */}
+            <SiteFestive />
+          </FestiveProvider>
         </body>
       </html>
     </ClerkProvider>

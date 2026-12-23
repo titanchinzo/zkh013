@@ -5,7 +5,11 @@ import { isUsableImageUrl } from "@/lib/images";
 import { toMgl } from "@/lib/mgl/convert";
 import { getTranslator, type Translate } from "@/lib/mgl/server";
 import { MglFrame } from "@/components/mgl/mgl-ornaments";
-import { isNewYearSeason, newYearTitle } from "@/lib/festive";
+import { festiveOn, festiveTime } from "@/lib/festive";
+import { getFestiveSettings } from "@/lib/festive-settings";
+import { FestiveIcon } from "@/components/festive/icon";
+import { THEMES } from "@/components/festive/themes";
+import { cn } from "@/lib/utils";
 
 const BASE_SLIDES: HeroSlide[] = [1, 2, 3, 4].map((n) => ({
   src: `/hero/hero-${n}.jpg`,
@@ -39,16 +43,19 @@ async function getNewsSlides(): Promise<HeroSlide[]> {
   }
 }
 
-export async function Hero() {
-  const [newsSlides, { script, t }] = await Promise.all([getNewsSlides(), getTranslator()]);
+export async function Hero({ odor }: { odor: string | null }) {
+  const [newsSlides, { script, t }, settings] = await Promise.all([getNewsSlides(), getTranslator(), getFestiveSettings()]);
+  // Баярын өдрүүдэд (lib/festive.ts): баяр хүртэлх хоног / мэндчилгээ, зарим баярт үндсэн зургийн оронд нутаг усны гэрэл
+  // зураг — серверт тооцно (хуудас үсрэхгүй)
+  const festive = festiveOn(festiveTime(odor), settings);
+  const photos = (festive && THEMES[festive.id].photos)?.map((photo) => ({ src: photo.src, alt: photo.place, photo }));
   const seen = new Set<string>();
-  let slides = [...newsSlides, ...BASE_SLIDES].filter((slide) => {
+  let slides: HeroSlide[] = [...(photos ?? []), ...newsSlides, ...(photos ? [] : BASE_SLIDES)].filter((slide) => {
     if (seen.has(slide.src)) return false;
     seen.add(slide.src);
     return true;
   });
   const mgl = script === "mgl";
-  const greeting = isNewYearSeason() ? newYearTitle() : null;
   if (mgl) {
     // Мэдээний гарчгийг монгол бичигт хөрвүүлнэ
     const titles = await toMgl(slides.map((slide) => slide.newsTitle ?? ""));
@@ -61,7 +68,11 @@ export async function Hero() {
       className="relative min-h-screen flex items-center justify-center overflow-hidden tactical-grid bg-black"
     >
       <HeroSlideshow slides={slides} newsLabel={t("МЭДЭЭ")} vertical={mgl} />
-      <div className="absolute inset-0 bg-black/65 z-20" />
+      {/* Бичиг тод харагдуулах бараан давхарга; баярын гэрэл зурагтай үед захаараа гэгээтэй — нутаг ус харагдана */}
+      <div
+        className={cn("absolute inset-0 z-20", !photos && "bg-black/65")}
+        style={photos && { background: "radial-gradient(ellipse at center, rgb(0 0 0 / 0.64) 50%, rgb(0 0 0 / 0.38))" }}
+      />
       <div className="absolute inset-0 flex items-center justify-center opacity-10 z-25">
         <div className="relative w-[600px] h-[600px]">
           <div className="absolute inset-0 border border-primary/30 rounded-full" />
@@ -75,14 +86,16 @@ export async function Hero() {
       ) : (
       <div className="relative z-30 container mx-auto px-4 text-center">
         <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up">
-          {/* Шинэ жилийн баярын өдрүүдэд (lib/festive.ts): шинэ он хүртэлх хоног / мэндчилгээ — серверт тооцно (хуудас үсрэхгүй) */}
-          {greeting && (
+          {festive && (
             <p
-              data-new-year="greeting"
-              className="mx-auto flex w-fit items-center gap-2 rounded-full border border-red-400/40 bg-gradient-to-r from-emerald-900/85 to-red-900/85 px-4 py-1.5 text-sm font-semibold text-white shadow-lg shadow-black/40"
+              data-bayar="greeting"
+              className={cn(
+                "mx-auto flex w-fit items-center gap-2 rounded-full border bg-gradient-to-r px-4 py-1.5 text-sm font-semibold text-white shadow-lg shadow-black/40",
+                THEMES[festive.id].pillTone
+              )}
             >
-              <span aria-hidden>🎄</span>
-              {greeting}
+              <FestiveIcon festive={festive} />
+              {festive.title}
             </p>
           )}
           {/* Дарахад "Ангийн тухай" хэсэгт Р.Гаваагийн намтар нээгдэнэ (components/unit-history.tsx) */}

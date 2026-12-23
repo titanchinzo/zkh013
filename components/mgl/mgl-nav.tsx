@@ -11,7 +11,7 @@ import { ScriptToggle } from "@/components/script-toggle";
 import { mglDigits } from "@/lib/mgl/shared";
 import { cn } from "@/lib/utils";
 import { HIDDEN_IN_APP } from "@/lib/in-app";
-import { NewYearLights } from "@/components/new-year";
+import { FestiveGarland } from "@/components/festive/decor";
 
 type NavLink = { href: string; label: string };
 
@@ -38,8 +38,8 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
     <>
       {/* Том дэлгэц: зүүн талын босоо самбар */}
       <nav className="fixed inset-y-0 left-0 z-50 hidden w-24 flex-col items-center border-r border-border bg-background/95 backdrop-blur md:flex">
-        {/* Шинэ жилийн баярын өдрүүдэд: самбрын баруун талаас дэлгэцийн дээд ирмэгээр унжсан гэрлэн чимэглэл */}
-        <NewYearLights className="absolute left-full top-0 w-[calc(100vw-6rem)]" />
+        {/* Баярын өдрүүдэд: самбрын баруун талаас дэлгэцийн дээд ирмэгээр унжсан чимэглэл */}
+        <FestiveGarland className="absolute left-full top-0 w-[calc(100vw-6rem)]" />
         <div aria-hidden className="mgl-band-v pointer-events-none absolute inset-y-0 right-1 text-gold/25" />
         <div className="flex flex-col items-center gap-1 py-5">
           {logoLink("h-12")}
@@ -81,7 +81,7 @@ export function MglNav({ links, showAdmin, adminLabel }: { links: NavLink[]; sho
 
       {/* Гар утас: дээд мөр */}
       <nav className="fixed inset-x-0 top-0 z-50 border-b border-border bg-background/90 backdrop-blur md:hidden">
-        <NewYearLights className="absolute inset-x-0 top-full" />
+        <FestiveGarland className="absolute inset-x-0 top-full" />
         <div className="flex h-16 items-center justify-between gap-3 px-4">
           <div className="flex items-center gap-2">
             {logoLink("h-10")}

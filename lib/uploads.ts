@@ -1,7 +1,8 @@
-// Сайт руу оруулах файлууд (мэдээний зураг, бичлэг, сургалтын материал) — server болон client аль алинд ажиллана
+// Сайт руу оруулах файлууд (мэдээний зураг, бичлэг, сургалтын материал, баярын дуу) — server болон client аль алинд ажиллана
 
 import { NEWS_IMAGE_MAX_MB, NEWS_IMAGE_TYPES } from "@/lib/images";
 import type { Role } from "@/lib/roles";
+import { SONG_MAX_MB, SONG_TYPES } from "@/lib/songs";
 import { TRAINING_FILE_TYPES, TRAINING_MAX_MB } from "@/lib/training";
 
 // Мэдээний бичлэг (MIME -> өргөтгөл). Хөтөч бүр тоглуулж чаддаг формат.
@@ -16,7 +17,7 @@ export const NEWS_VIDEO_MAX_MB = 6 * 1024;
 export const NEWS_MAX_VIDEOS = 5;
 export const NEWS_VIDEO_ACCEPT = [...Object.keys(NEWS_VIDEO_TYPES), ".mp4", ".webm", ".mov"].join(",");
 
-export type UploadKind = "news-image" | "news-video" | "training" | "training-video" | "chat-file" | "ahmad-image";
+export type UploadKind = "news-image" | "news-video" | "training" | "training-video" | "chat-file" | "ahmad-image" | "song";
 
 type UploadRule = {
   folder: string; // хадгалах хавтас (Vercel Blob-ийн замын эхний хэсэг ч мөн)
@@ -45,9 +46,11 @@ export const UPLOAD_KINDS: Record<UploadKind, UploadRule> = {
   "chat-file": { folder: "chat-files", types: {}, maxMb: 2048, roles: [] },
   // «Дурсамж» хэсгийн түүхэн зураг — «Дурсамж» эрхтэй хүн эсвэл админ
   "ahmad-image": { folder: "ahmad", types: NEWS_IMAGE_TYPES, maxMb: NEWS_IMAGE_MAX_MB, roles: ["admin"], ahmad: true },
+  // Баярын үед апп, сайтын ард тоглох дуу («Баяр, дуу» хуудас) — /songs/<файл> хаягаар нээгдэнэ (app/songs)
+  song: { folder: "songs", types: SONG_TYPES, maxMb: SONG_MAX_MB, roles: ["admin"] },
 };
 
-/** Vercel Blob-ийн замын эхний хэсгээр (news/, videos/, training/) файлын төрлийг олно */
+/** Vercel Blob-ийн замын эхний хэсгээр (news/, videos/, training/, songs/) файлын төрлийг олно */
 export function uploadKindOfFolder(folder: string): UploadKind | null {
   const found = Object.entries(UPLOAD_KINDS).find(([, rule]) => rule.folder === folder);
   return found ? (found[0] as UploadKind) : null;

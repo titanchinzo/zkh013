@@ -43,7 +43,9 @@ const JSON_LD = {
   ],
 };
 
-export default function Home() {
+export default async function Home({ searchParams }: PageProps<"/">) {
+  // ?odor=2027-07-11 — тэр өдрийн баярын төрхийг урьдчилж үзэх (lib/festive.ts)
+  const { odor } = await searchParams;
   return (
     <div className="min-h-screen bg-background mgl:md:pl-24">
       <script
@@ -52,7 +54,7 @@ export default function Home() {
       />
       <Nav />
       <main>
-        <Hero />
+        <Hero odor={typeof odor === "string" ? odor : null} />
         <LatestNews />
         <About />
         <Training />

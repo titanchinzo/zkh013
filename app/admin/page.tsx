@@ -6,6 +6,8 @@ import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import Personnel from "@/lib/models/Personnel";
 import Device from "@/lib/models/Device";
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
+import Song from "@/lib/models/Song";
+import { BUILT_IN_SONGS } from "@/lib/festive";
 import { auth } from "@clerk/nextjs/server";
 import { getCurrentRole } from "@/lib/auth-role";
 import { canManageTraining, isHrRole, isNewsRole } from "@/lib/roles";
@@ -62,11 +64,12 @@ export default async function AdminDashboard() {
   await connectToDatabase();
 
   const isAdmin = role === "admin";
-  const [news, hr, messages, unread, materials] = await Promise.all([
+  const [news, hr, messages, unread, songs, materials] = await Promise.all([
     isNewsRole(role) ? newsStats(role) : Promise.resolve([]),
     isHrRole(role) ? hrStats() : Promise.resolve([]),
     isAdmin ? ContactMessage.countDocuments({}) : Promise.resolve(null),
     isAdmin ? ContactMessage.countDocuments({ read: false }) : Promise.resolve(0),
+    isAdmin ? Song.countDocuments({}) : Promise.resolve(null),
     canManageTraining(role) ? TrainingMaterial.countDocuments({}) : Promise.resolve(null),
   ]);
 
@@ -76,6 +79,7 @@ export default async function AdminDashboard() {
       ? [{ label: unread ? `Ирсэн зурвас · ${unread} уншаагүй` : "Ирсэн зурвас", value: messages, href: "/admin/messages" }]
       : []),
     ...(materials !== null ? [{ label: "Сургалтын материал", value: materials, href: "/admin/training" }] : []),
+    ...(songs !== null ? [{ label: "Баярын дуу", value: songs + Object.keys(BUILT_IN_SONGS).length, href: "/admin/holidays" }] : []),
     ...hr,
   ];
 

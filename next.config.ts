@@ -46,9 +46,14 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
       },
       {
-        // Монгол бичгийн фонт, шинэ жилийн дуу: файлын нэрэнд хувилбар нь орсон тул хөтөч удаан хадгална (дууг дахин татахгүй)
+        // Монгол бичгийн фонт, баярын дуу: файлын нэрэнд хувилбар нь орсон тул хөтөч удаан хадгална (дууг дахин татахгүй)
         source: "/:dir(fonts|music)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        // Баярын чимэглэл, зураг: хуудас бүрд дахин асуухгүй, өөрчилбөл нэг хоногийн дотор шинэчлэгдэнэ
+        source: "/holiday/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
     ];
   },

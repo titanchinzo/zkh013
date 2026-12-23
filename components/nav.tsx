@@ -5,7 +5,7 @@ import { NAV_LINKS } from "@/lib/site";
 import { Brand } from "@/components/brand";
 import { NavMenu } from "@/components/nav-menu";
 import { MglNav } from "@/components/mgl/mgl-nav";
-import { NewYearLights } from "@/components/new-year";
+import { FestiveGarland } from "@/components/festive/decor";
 
 export async function Nav() {
   // Уншигчид нэвтрэх шаардлагагүй тул Админ товч нийтэд харагдахгүй.
@@ -19,8 +19,8 @@ export async function Nav() {
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/85 backdrop-blur border-b border-border">
-      {/* Шинэ жилийн баярын өдрүүдэд цэсний доор унжсан гэрлэн чимэглэл — эхэнд нь: нээсэн утасны цэс дээрээс нь халхална */}
-      <NewYearLights className="absolute inset-x-0 top-full" />
+      {/* Баярын өдрүүдэд (lib/festive.ts) цэсний доор унжсан чимэглэл — эхэнд нь: нээсэн утасны цэс дээрээс нь халхална */}
+      <FestiveGarland className="absolute inset-x-0 top-full" />
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16 gap-4">
           <Link href="/" aria-label="Нүүр хуудас" className="min-w-0">

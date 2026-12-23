@@ -10,10 +10,11 @@ export const metadata: Metadata = {
 // чатын бичих хэсгийг түүнээс дээш байрлуулна
 export const viewport: Viewport = { themeColor: "#0a0f0a", viewportFit: "cover" };
 
-// Утсан дээр суулгасан аппын цорын ганц хуудас — сайтын цэс, бусад хэсэг энд харагдахгүй
+// Утсан дээр суулгасан аппын цорын ганц хуудас — сайтын цэс, бусад хэсэг энд харагдахгүй. Дэвсгэр өнгө нь body-гийнх:
+// энд дахин өгвөл баярын арын гэрэл зургийг (components/festive/app.tsx, -z-10) халхална.
 export default function AlertAppPage() {
   return (
-    <main className="min-h-screen bg-background">
+    <main className="min-h-screen">
       <AlertApp />
     </main>
   );
