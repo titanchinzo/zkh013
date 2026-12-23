@@ -3,6 +3,7 @@ import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { getCurrentRole } from "@/lib/auth-role";
 import { ROLE_LABELS, canManageTraining, canReview, isHrRole, isNewsRole } from "@/lib/roles";
+import { NewYearLights } from "@/components/new-year";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const role = await getCurrentRole();
@@ -46,7 +47,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="relative min-h-screen bg-background flex">
+      {/* Шинэ жилийн баярын өдрүүдэд дээд ирмэгээр гэрлэн чимэглэл (хуудастайгаа гүйлгэгдэнэ, ажилд саад болохгүй) */}
+      <NewYearLights className="absolute inset-x-0 top-0 z-10" />
       <aside className="w-64 shrink-0 border-r border-border bg-card flex flex-col">
         <div className="h-16 flex items-center px-6 border-b border-border">
           <span className="font-bold tracking-widest">

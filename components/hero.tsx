@@ -5,6 +5,7 @@ import { isUsableImageUrl } from "@/lib/images";
 import { toMgl } from "@/lib/mgl/convert";
 import { getTranslator, type Translate } from "@/lib/mgl/server";
 import { MglFrame } from "@/components/mgl/mgl-ornaments";
+import { isNewYearSeason, newYearTitle } from "@/lib/festive";
 
 const BASE_SLIDES: HeroSlide[] = [1, 2, 3, 4].map((n) => ({
   src: `/hero/hero-${n}.jpg`,
@@ -47,6 +48,7 @@ export async function Hero() {
     return true;
   });
   const mgl = script === "mgl";
+  const greeting = isNewYearSeason() ? newYearTitle() : null;
   if (mgl) {
     // Мэдээний гарчгийг монгол бичигт хөрвүүлнэ
     const titles = await toMgl(slides.map((slide) => slide.newsTitle ?? ""));
@@ -73,6 +75,16 @@ export async function Hero() {
       ) : (
       <div className="relative z-30 container mx-auto px-4 text-center">
         <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up">
+          {/* Шинэ жилийн баярын өдрүүдэд (lib/festive.ts): шинэ он хүртэлх хоног / мэндчилгээ — серверт тооцно (хуудас үсрэхгүй) */}
+          {greeting && (
+            <p
+              data-new-year="greeting"
+              className="mx-auto flex w-fit items-center gap-2 rounded-full border border-red-400/40 bg-gradient-to-r from-emerald-900/85 to-red-900/85 px-4 py-1.5 text-sm font-semibold text-white shadow-lg shadow-black/40"
+            >
+              <span aria-hidden>🎄</span>
+              {greeting}
+            </p>
+          )}
           {/* Дарахад "Ангийн тухай" хэсэгт Р.Гаваагийн намтар нээгдэнэ (components/unit-history.tsx) */}
           <a
             href="#hun-gavaa"

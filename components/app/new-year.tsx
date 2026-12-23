@@ -1,76 +1,21 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
-import { daysToNewYear, isNewYearSeason, newYearOf } from "@/lib/festive";
+import { daysToNewYear, newYearOf, newYearTitle } from "@/lib/festive";
 
-// Утасны аппын шинэ жилийн төрх — жил бүр баярын өдрүүдэд (lib/festive.ts) өөрөө асна: цас орно (нээсэн хэсэг, доод
-// цэсний доор — уншихад саад болохгүй), дээд талд гэрлэн чимэглэл, доод цэсэн дээр цас, «Нүүр»-т шинэ он хүртэлх хоног.
-// Компьютерийн апп-д харагдахгүй (desktop:hidden). «Хөдөлгөөн багасгах» тохиргоотой утсанд цас орохгүй, гэрэл анивчихгүй.
-
-const subscribe = () => () => {};
-
-/** Баярын өдрүүд эсэх — зөвхөн утсан дээр тооцно (сервер дээр false — hydration зөрөхгүй) */
-export function useNewYearSeason() {
-  return useSyncExternalStore(subscribe, () => isNewYearSeason(), () => false);
-}
+// Утасны аппын шинэ жилийн төрх — жил бүр баярын өдрүүдэд (lib/festive.ts) өөрөө асна: дээд талд гэрлэн чимэглэл, доод
+// цэсэн дээр цас, «Нүүр»-т шинэ он хүртэлх хоног. Цас, дуу нь сайттай хуваалцана (components/new-year.tsx,
+// components/new-year-music.tsx). Компьютерийн апп-д харагдахгүй (desktop:hidden). «Хөдөлгөөн багасгах» тохиргоотой
+// утсанд гэрэл анивчихгүй.
 
 const BULB_COLORS = ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#e879f9"];
 
-// Цас: тусдаа ширхэг бүрийг хөдөлгөхгүй — цасан хээтэй хоёр давхарга (хол, ойр) хээний өндрөөр доош гулсаж тасралтгүй
-// давтагдана. Утсанд хөнгөн (зөвхөн transform, хоёрхон давхарга).
-type SnowLayer = { name: string; w: number; h: number; dur: number; alpha: number; dots: [number, number, number][] };
-const SNOW: SnowLayer[] = [
-  {
-    name: "far",
-    w: 170,
-    h: 190,
-    dur: 26,
-    alpha: 0.55,
-    dots: [[18, 22, 1.2], [96, 48, 1], [150, 12, 1.3], [60, 104, 1.1], [132, 130, 1], [30, 160, 1.2], [110, 176, 0.9]],
-  },
-  {
-    name: "near",
-    w: 240,
-    h: 300,
-    dur: 13,
-    alpha: 0.85,
-    dots: [[30, 40, 2.2], [180, 70, 1.8], [110, 150, 2.4], [220, 210, 2], [60, 250, 1.9], [150, 284, 2.1]],
-  },
-];
-const snowImage = (l: SnowLayer) =>
-  l.dots.map(([x, y, r]) => `radial-gradient(circle at ${x}px ${y}px, rgba(255,255,255,${l.alpha}) ${r}px, transparent ${r + 0.8}px)`).join(",");
-
-const CSS = `
-.ny-snow-layer { position: absolute; left: 0; right: 0; background-repeat: repeat; animation: linear infinite; will-change: transform; }
-${SNOW.map((l) => `@keyframes ny-snow-${l.name} { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, ${l.h}px, 0); } }`).join("\n")}
+const GARLAND_CSS = `
 .ny-garland-b { animation: ny-garland 1.8s ease-in-out infinite alternate; will-change: opacity; }
 @keyframes ny-garland { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ny-snow { display: none; } .ny-garland-b { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ny-garland-b { animation: none; } }
 `;
-
-/** Унаж буй цас — нээсэн бүтэн дэлгэцийн хэсэг (чат г.м, z-50), доод цэс (z-40) дээгүүр биш */
-export function NewYearSnow() {
-  return (
-    <div className="ny-snow pointer-events-none fixed inset-0 z-30 overflow-hidden desktop:hidden" aria-hidden data-new-year="snow">
-      <style>{CSS}</style>
-      {SNOW.map((l) => (
-        <div
-          key={l.name}
-          className="ny-snow-layer"
-          style={{
-            top: -l.h,
-            height: `calc(100% + ${l.h}px)`,
-            backgroundImage: snowImage(l),
-            backgroundSize: `${l.w}px ${l.h}px`,
-            animationName: `ny-snow-${l.name}`,
-            animationDuration: `${l.dur}s`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
 
 const GW = 390;
 const GSPAN = GW / 3;
@@ -105,7 +50,7 @@ function GarlandFrame({ lit }: { lit: 0 | 1 }) {
 export function NewYearGarland() {
   return (
     <div className="pointer-events-none relative -mx-4 -mt-6 mb-1 h-6 overflow-hidden desktop:hidden" aria-hidden data-new-year="garland">
-      <style>{CSS}</style>
+      <style>{GARLAND_CSS}</style>
       <GarlandFrame lit={0} />
       <div className="ny-garland-b absolute inset-0 bg-background">
         <GarlandFrame lit={1} />
@@ -165,11 +110,9 @@ export function NewYearCard() {
     }
   });
   if (hidden) return null;
-  const days = daysToNewYear(now);
-  const title =
-    days === null ? `Шинэ ${year} оны мэнд хүргэе!` : days <= 1 ? `Өнөө шөнө шинэ ${year} он!` : `Шинэ ${year} он хүртэл ${days} хоног`;
+  const title = newYearTitle(now);
   const text =
-    days === null
+    daysToNewYear(now) === null
       ? "Энэ жил эрүүл энх, амжилт бүтээлээр дүүрэн байхыг хүсье."
       : "Ирж буй шинэ оны баярын мэнд хүргэе! Эрүүл энх, амжилт хүсье.";
   const hide = () => {
@@ -183,7 +126,6 @@ export function NewYearCard() {
       className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-red-500/30 bg-gradient-to-br from-emerald-950 via-emerald-900/70 to-red-950/80 p-4 desktop:hidden"
       aria-label="Шинэ оны мэнд"
     >
-      <style>{CSS}</style>
       <Tree />
       <div className="min-w-0 flex-1">
         <p className="text-base font-extrabold text-white">🎄 {title}</p>

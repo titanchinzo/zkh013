@@ -43,7 +43,9 @@ import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { BusScreen, BusTab, RouteScreen } from "@/components/app/bus";
-import { NavSnowCap, NewYearCard, NewYearGarland, NewYearSnow, useNewYearSeason } from "@/components/app/new-year";
+import { NavSnowCap, NewYearCard, NewYearGarland } from "@/components/app/new-year";
+import { NewYearSnow, useNewYearSeason } from "@/components/new-year";
+import { NewYearMusic } from "@/components/new-year-music";
 import { clearChatHistory } from "@/lib/chat-store";
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
@@ -258,6 +260,8 @@ export function AlertApp() {
           <p className="text-xs text-muted-foreground">Зэвсэгт хүчний 013 дугаар анги</p>
           <h1 className="text-xl font-bold text-foreground">{approved ? TITLES[tab] : TITLES.home}</h1>
         </div>
+        {/* Шинэ жилийн дуу — түгжээтэй үед тоглохгүй (тайлахад үргэлжилнэ), дохио дуугарахад зогсоно */}
+        {newYear && approved && !locked && <NewYearMusic placement="header" />}
       </header>
 
       <InstallHint />

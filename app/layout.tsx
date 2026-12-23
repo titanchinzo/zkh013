@@ -6,6 +6,7 @@ import { SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { MGL_FONT_URL } from "@/lib/mgl/shared";
 import { getScript } from "@/lib/mgl/server";
 import { IN_APP_SCRIPT } from "@/lib/in-app";
+import { SiteNewYear } from "@/components/new-year";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -76,6 +77,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </>
           )}
           {children}
+          {/* Шинэ жилийн баярын өдрүүдэд (lib/festive.ts) сайтын бүх хуудсанд цас, шинэ жилийн дуу */}
+          <SiteNewYear />
         </body>
       </html>
     </ClerkProvider>

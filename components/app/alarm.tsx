@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Siren } from "lucide-react";
 import { formatDateTime } from "@/lib/hr";
+import { ALARM_EVENT } from "@/lib/sound";
 import { useDesktopLayout } from "@/lib/use-desktop-layout";
 
 // Улаан түвшний зарлан мэдээллийн дохио. Аппын дотор медиа дуугаар (хонх, мэдэгдлийн дуунаас тусдаа) давтагдан
@@ -57,6 +58,8 @@ function setAudioSession(type: "playback" | "auto") {
 /** Дуугарч эхэлсэн бол true; хөтөч дэлгэц дарахыг шаардвал false */
 async function startSiren(by: symbol) {
   owner = by;
+  // Шинэ жилийн дуу г.м бусад дууг эхлээд зогсооно (components/new-year-music.tsx) — дохио юунд ч дарагдахгүй
+  window.dispatchEvent(new Event(ALARM_EVENT));
   if (!player) {
     player = new Audio(URL.createObjectURL(sirenWave()));
     player.loop = true;

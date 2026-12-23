@@ -46,3 +46,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Шинэ жилийн дуу (зохиогчийн эрхтэй) — нийтийн GitHub репод оруулахгүй; сервер дээр public/music-д гараар хуулна
+/public/music/

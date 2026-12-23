@@ -46,8 +46,8 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
       },
       {
-        // Монгол бичгийн фонт: файлын нэрэнд хувилбар нь орсон тул хөтөч удаан хадгална
-        source: "/fonts/:path*",
+        // Монгол бичгийн фонт, шинэ жилийн дуу: файлын нэрэнд хувилбар нь орсон тул хөтөч удаан хадгална (дууг дахин татахгүй)
+        source: "/:dir(fonts|music)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];
