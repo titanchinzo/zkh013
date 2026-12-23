@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Bus from "@/lib/models/Bus";
 import BusRoute from "@/lib/models/BusRoute";
+import BusWatch from "@/lib/models/BusWatch";
 import { getActor } from "@/lib/actor";
 import { isHrRole } from "@/lib/roles";
 import { routeFields } from "@/lib/bus-route-fields";
@@ -31,5 +32,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!isValidObjectId(id)) return NextResponse.json(NOT_FOUND, { status: 404 });
   await connectToDatabase();
   const { deletedCount } = await BusRoute.deleteOne({ _id: id });
+  // Энэ чиглэлийн «Миний буудал» сонголтууд
+  if (deletedCount) await BusWatch.deleteMany({ route: id });
   return deletedCount ? NextResponse.json({ ok: true }) : NextResponse.json(NOT_FOUND, { status: 404 });
 }

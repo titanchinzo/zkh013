@@ -10,6 +10,7 @@ import { emitToDesktops } from "@/lib/desktop-events";
 
 // kind: "chat" — чатын зурвас (дэлгэц дээр удаан үлдэхгүй, зурвас илгээсэн хүний зурагтай); "news" — мэдээний
 // хяналт, шийдвэр (мөн удаан үлдэхгүй); "request" — утас бүртгүүлэх хүсэлт (хүний нөөц, админд; мөн удаан үлдэхгүй);
+// "bus" — автобус буудалд ойртлоо (мөн удаан үлдэхгүй);
 // badge — аппын дүрс дээрх уншаагүй зурвасын тоо; silent — дуугүй, чичиргээгүй
 // (ижил tag-тай мэдэгдлийг шинэчлэхэд, жишээ нь илгээгч зурвасаа устгасан үед); level — зарлан мэдээллийн түвшин
 export type PushPayload = {
@@ -17,7 +18,7 @@ export type PushPayload = {
   body: string;
   url?: string;
   tag?: string;
-  kind?: "chat" | "news" | "request";
+  kind?: "chat" | "news" | "request" | "bus";
   icon?: string;
   badge?: number;
   silent?: boolean;
@@ -58,6 +59,7 @@ function configure() {
  * badges — хүн бүрийн аппын дүрс дээрх тоо (бүлгийн чат: хүн бүрд өөр); өгвөл payload.badge-ийг орлоно.
  * exclude — эдгээр хүмүүст илгээхгүй; ttl — утас холбогдоогүй бол мэдэгдэл хэдэн секунд хүлээх.
  * secretFor — төхөөрөмж бүрийн шифрлэгдсэн товч (чатын зурвас; тухайн төхөөрөмжид боосон түлхүүртэй).
+ * desktop: false — компьютерийн апп руу илгээхгүй (зөвхөн утас руу).
  * Хүчингүй болсон захиалгыг (утаснаас аппыг устгасан г.м) арилгана. Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй.
  */
 export async function pushToDevices(
@@ -68,7 +70,8 @@ export async function pushToDevices(
     exclude,
     ttl = 24 * 60 * 60,
     secretFor,
-  }: { exclude?: string[]; ttl?: number; secretFor?: (deviceId: string) => PushSecret | undefined } = {}
+    desktop = true,
+  }: { exclude?: string[]; ttl?: number; secretFor?: (deviceId: string) => PushSecret | undefined; desktop?: boolean } = {}
 ) {
   const dataFor = (userId: string, deviceId: string) => {
     const secret = secretFor?.(deviceId);
@@ -79,7 +82,7 @@ export async function pushToDevices(
       ...(secret ? { secret: { ...secret, u: userId } } : {}),
     };
   };
-  emitToDesktops(dataFor, userIds, exclude);
+  if (desktop) emitToDesktops(dataFor, userIds, exclude);
   if (!configure()) return { sent: 0, failed: 0 };
   const devices = await Device.find({
     status: "approved",

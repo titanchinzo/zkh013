@@ -185,10 +185,10 @@ function pace(points: TrailPoint[]): number | null {
   return Math.round((meters / span) * 3600 * 10) / 10;
 }
 
-/** Аппад: идэвхтэй автобусууд, сүүлийн байршил, сүүлийн 30 минутын зам */
-export async function listBusesForApp(): Promise<BusView[]> {
+/** Аппад: идэвхтэй автобусууд (busId өгвөл зөвхөн тэр), сүүлийн байршил, сүүлийн 30 минутын зам */
+export async function listBusesForApp(busId?: unknown): Promise<BusView[]> {
   await connectToDatabase();
-  const buses = await Bus.find({ active: true })
+  const buses = await Bus.find({ active: true, ...(busId ? { _id: busId } : {}) })
     .sort({ createdAt: 1 })
     .select("name plate note last")
     .lean<{ _id: unknown; name: string; plate?: string; note?: string; last?: LastDoc }[]>();
@@ -213,7 +213,7 @@ export async function listBusesForApp(): Promise<BusView[]> {
   });
 }
 
-type RouteDoc = {
+export type RouteDoc = {
   _id: unknown;
   code?: string;
   name: string;

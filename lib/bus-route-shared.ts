@@ -270,3 +270,52 @@ export function routeStatusLine(route: RouteView, bus: BusView | null, p: RouteP
   const next = `«${route.stops[p.nextStop].name}» руу · ~${etaLabel(p.eta[p.nextStop] ?? 1)}`;
   return { text: p.status === "moving" ? next : `Зогсож байна · ${next}`, tone: "live" };
 }
+
+// --- «Автобус ойртлоо» мэдэгдэл: алба хаагч чиглэл бүрд нэг буудлаа сонгоно ---
+
+/** Буудалд ирэхээс хэдэн минутын өмнө мэдэгдэх */
+export const WATCH_LEADS = [3, 5, 10] as const;
+export const WATCH_LEAD_DEFAULT = 5;
+/** Аль зүгт явахад мэдэгдэх: хоёуланд, эхний → эцсийн буудал руу, эцсийн → эхний буудал руу */
+export type WatchDir = "both" | "forward" | "reverse";
+export const WATCH_DIRS: readonly WatchDir[] = ["both", "forward", "reverse"];
+
+/** Миний буудал — stop нь одоогийн буудлуудын индекс (хүний нөөц буудлыг устгасан бол null) */
+export type BusWatchView = { route: string; stop: number | null; stopName: string; lead: number; dir: WatchDir; notifiedAt: string | null };
+
+/** Хадгалсан буудлыг олно — хүний нөөц буудлуудын дарааллыг өөрчилсөн ч нэрээр нь */
+export function watchStopIndex(route: Pick<RouteView, "stops">, name: string, index: number): number | null {
+  if (route.stops[index]?.name === name) return index;
+  const i = route.stops.findIndex((s) => s.name === name);
+  return i >= 0 ? i : null;
+}
+
+/** Зогсоолд (шөнө, эцсийн буудалд) хүлээж буй автобусанд мэдэгдэхгүй — сүүлийн 5 минутын дундаж эсвэл одоогийн хурд */
+const APPROACH_MIN_KMH = 5;
+
+/**
+ * Мэдэгдэх цаг болсон бол буудал хүртэлх минут (0 — буудал дээр ирсэн), үгүй бол null. Автобус холбогдсон, чиглэл дээрээ,
+ * сонгосон зүгт хөдөлж явна; буудал нь явах зүгийн эхний буудал биш (тэндээс хөдөлдөг); үлдсэн хугацаа lead-ээс ихгүй.
+ */
+export function approachEta(
+  route: Pick<RouteView, "stops">,
+  bus: BusView,
+  p: RouteProgress,
+  stop: number,
+  lead: number,
+  dir: WatchDir
+): number | null {
+  if ((p.status !== "moving" && p.status !== "stopped") || !p.onRoute) return null;
+  if (dir !== "both" && p.reverse !== (dir === "reverse")) return null;
+  if (stopOrder(route, p.reverse)[0] === stop) return null;
+  if ((bus.pace ?? 0) < APPROACH_MIN_KMH && (bus.last?.speed ?? 0) < APPROACH_MIN_KMH) return null;
+  const eta = p.eta[stop];
+  return eta !== null && eta <= lead ? eta : null;
+}
+
+/** «1 · Зүүн чиглэл: «Их дэлгүүр» буудалд ~5 минутын дараа ирнэ» */
+export function approachText(route: Pick<RouteView, "code" | "name">, stopName: string, eta: number): string {
+  const name = [route.code, route.name].filter(Boolean).join(" · ");
+  const when = eta <= 0 ? "буудал дээр ирлээ" : eta === 1 ? "буудалд 1 минутын дотор ирнэ" : `буудалд ~${eta} минутын дараа ирнэ`;
+  return `${name}: «${stopName}» ${when}`;
+}

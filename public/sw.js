@@ -55,8 +55,8 @@ function bodyOf(data) {
 self.addEventListener("push", (event) => {
   const data = event.data ? event.data.json() : {};
   const chat = data.kind === "chat";
-  // Чатын зурвас, мэдээний хяналт, утас бүртгүүлэх хүсэлт — бусад аппынх шиг энгийн мэдэгдэл
-  const quiet = chat || data.kind === "news" || data.kind === "request";
+  // Чатын зурвас, мэдээний хяналт, утас бүртгүүлэх хүсэлт, автобус ойртлоо — бусад аппынх шиг энгийн мэдэгдэл
+  const quiet = chat || data.kind === "news" || data.kind === "request" || data.kind === "bus";
   // silent — өмнөх мэдэгдлийг дуугүй шинэчилнэ (илгээгч зурвасаа устгасан г.м); чичиргээ зааж болохгүй
   const silent = data.silent === true;
   // Зарлан мэдээллийн түвшин: улаан — урт, давтсан чичиргээ; ногоон — энгийн мэдэгдэл
