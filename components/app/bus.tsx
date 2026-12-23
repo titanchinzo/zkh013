@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Bus, ChevronRight, Clock } from "lucide-react";
 import { Screen } from "@/components/app/screen";
 import { BusMap } from "@/components/app/bus-map";
+import { BusComingSoon } from "@/components/app/bus-coming-soon";
 import { busStatus, busStatusLine, type BusStatus, type BusView } from "@/lib/bus-shared";
 import {
   etaLabel,
@@ -89,11 +90,13 @@ function Departure({ route, now }: { route: RouteView; now: number }) {
   );
 }
 
-/** «Автобус» таб */
+/** «Автобус» таб. Аль ч автобуснаас GPS байршил ирээгүй бол «Тун удахгүй» — 10 секунд тутам шалгаж, анхны байршил
+ * ирмэгц чиглэлүүд өөрөө гарч ирнэ. */
 export function BusTab({ onRoute, onBus }: { onRoute: (id: string) => void; onBus: (id: string) => void }) {
   const { data, now } = useBusData(10_000);
   if (!data) return <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>;
   const { buses, routes } = data;
+  if (!buses.some((b) => b.last)) return <BusComingSoon now={now} />;
   const routed = new Set(routes.map((r) => r.busId).filter(Boolean));
   const loose = buses.filter((b) => !routed.has(b.id));
   if (!routes.length && !loose.length) return <p className="text-sm text-muted-foreground">Автобус бүртгэгдээгүй байна.</p>;

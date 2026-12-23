@@ -251,12 +251,6 @@ export async function listRoutesForApp(buses: BusView[]): Promise<RouteView[]> {
   return routes.map((r) => toRouteView(r, active));
 }
 
-/** «Автобус» хэсэг аппын цэсэнд харагдах эсэх — идэвхтэй автобус эсвэл чиглэл байвал */
-export async function hasBusContent(): Promise<boolean> {
-  await connectToDatabase();
-  return Boolean((await Bus.exists({ active: true })) || (await BusRoute.exists({ active: true })));
-}
-
 /** Douglas–Peucker: шугамын хэлбэрийг хадгалж цэгийг цөөлнө (tolerance — метр) */
 function simplify(pts: LatLon[], tolerance: number): LatLon[] {
   if (pts.length < 3) return pts;

@@ -103,8 +103,6 @@ type Feed = {
   news?: { pending: number; latestAt: string | null; role?: Role };
   // «Сургалт»-ын тэмдэг: хамгийн сүүлд нэмсэн сургалтын материалын огноо
   training?: { latestAt: string | null };
-  // «Автобус» цэсэнд харагдах эсэх (идэвхтэй автобус, чиглэл байвал)
-  bus?: boolean;
   // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
   requests?: number;
 };
@@ -1021,7 +1019,6 @@ function ApprovedView({
           unread={unread}
           news={newsBadge}
           training={newTraining}
-          bus={Boolean(feed?.bus) || tab === "bus"}
           requests={requests ?? feed?.requests ?? 0}
           canAdmin={feed?.news?.role != null}
           onTab={switchTab}
@@ -1035,14 +1032,13 @@ const badgeClass =
 
 /**
  * Доод цэс: Нүүр (утасны хүсэлтийн тоо) / Сайт (хянах мэдээний тоо, шинэ мэдээ) / Сургалт (шинэ материал) / Чат
- * (уншаагүй зурвасын тоо) / Утас / Автобус (автобус, чиглэл бүртгэсэн бол)
+ * (уншаагүй зурвасын тоо) / Утас / Автобус (үргэлж; GPS байршил ирэх хүртэл «Тун удахгүй»)
  */
 function BottomNav({
   tab,
   unread,
   news,
   training,
-  bus,
   requests,
   canAdmin,
   onTab,
@@ -1052,8 +1048,6 @@ function BottomNav({
   news: { count: number; dot: boolean };
   // Шинэ сургалтын материал нэмэгдсэн
   training: boolean;
-  // «Автобус» харуулах эсэх
-  bus: boolean;
   requests: number;
   // Эрхтэй (админ, хүний нөөц, хянагч, нийтлэгч) — компьютерийн апп дээр вэбийн бүрэн удирдлагын самбар руу холбоос
   canAdmin: boolean;
@@ -1119,12 +1113,10 @@ function BottomNav({
           <Phone className="size-5" aria-hidden />
           Утас
         </button>
-        {bus && (
-          <button onClick={() => onTab("bus")} className={item("bus")} aria-current={tab === "bus" ? "page" : undefined}>
-            <Bus className="size-5" aria-hidden />
-            Автобус
-          </button>
-        )}
+        <button onClick={() => onTab("bus")} className={item("bus")} aria-current={tab === "bus" ? "page" : undefined}>
+          <Bus className="size-5" aria-hidden />
+          Автобус
+        </button>
         {/* Компьютерийн апп дээр эрхтэй хэрэглэгчид вэбийн бүрэн удирдлагын самбар (/admin) эрхийнхээ дагуу нээгдэнэ.
             Утасны апп-д харагдахгүй (desktop:) — утсан дээр Нүүр дэх хялбар хэрэгслээр. Жинхэнэ навигаци тул Electron
             цонх /admin-ыг ижил цонхондоо ачаална. */}
