@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentDevice } from "@/lib/device";
 import Device from "@/lib/models/Device";
 import { addDesktopClient } from "@/lib/desktop-events";
+import { onShutdown } from "@/lib/shutdown";
 
 // Компьютерийн апп (desktop/) серверээс мэдэгдэл авах урсгал (Server-Sent Events). Electron-д Web Push байхгүй тул
 // апп энэ холболтыг байнга нээлттэй барьж, утсанд очих мэдэгдлийн адилыг "push" event-ээр авна (lib/push.ts). Апп
@@ -53,11 +54,14 @@ export async function GET(req: NextRequest) {
           cleanup();
         }
       }, HEARTBEAT_MS);
+      // Апп хаагдсан урсгалыг мэдээд өөрөө дахин холбогдоно («revoked» илгээхгүй)
+      const forget = onShutdown(() => cleanup());
       cleanup = () => {
         if (!open) return;
         open = false;
         clearInterval(heartbeat);
         remove();
+        forget();
         try {
           controller.close();
         } catch {}

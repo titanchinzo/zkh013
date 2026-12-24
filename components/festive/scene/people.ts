@@ -388,17 +388,25 @@ function furHat(c: Ctx, look: Look, hat: Hat, p: Stance) {
     dot(c, 0, -59, 19, 15.5);
     c.fillStyle = fur;
     dot(c, 0, -61, 18, 14.5);
+    // Дундуур нь оёдол, хоёр талд нь туузан унжлага — «ар тал» гэдэг нь танигдана (үсийг цэг, зураасаар зурвал нүүр шиг харагддаг)
     c.strokeStyle = furDark;
-    c.globalAlpha = 0.55;
-    c.lineWidth = 1.8;
+    c.lineWidth = 1.6;
     c.lineCap = "round";
     c.beginPath();
-    for (const [fx, fy] of [[-9, -58], [-2, -54], [5, -57], [11, -60], [-5, -62], [2, -63]]) {
-      c.moveTo(fx - 1.6, fy);
-      c.quadraticCurveTo(fx, fy + 2.6, fx + 1.6, fy);
-    }
+    c.moveTo(0, -68);
+    c.lineTo(0, -49);
     c.stroke();
-    c.globalAlpha = 1;
+    c.fillStyle = "#e0262e";
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(side * 1, -69);
+      c.lineTo(side * 5.4, -69);
+      c.quadraticCurveTo(side * 7.4, -56, side * 8.2, -41);
+      c.lineTo(side * 5.6, -43.6);
+      c.lineTo(side * 3.4, -40.4);
+      c.quadraticCurveTo(side * 3, -56, side * 1, -69);
+      c.fill();
+    }
   }
   // Чихэвч
   c.fillStyle = furDark;

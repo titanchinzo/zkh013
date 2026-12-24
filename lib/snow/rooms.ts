@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes, randomInt } from "node:crypto";
+import { performance, type EventLoopUtilization } from "node:perf_hooks";
 import { FACES, ROOM_MAX, type PlayerView, type RoomView, type RoundView, type Seat, type SnowAction } from "@/lib/snow/shared";
 import { STEP_MS, Sim, snapshot, stateOf, type Side, type Slot } from "@/lib/snow/sim";
 
@@ -9,10 +10,12 @@ import { STEP_MS, Sim, snapshot, stateOf, type Side, type Slot } from "@/lib/sno
 
 /**
  * Зарлан мэдээллийн дохио, апп, сайт тоглоомтой нэг процесст ажилладаг — тэднийг саатуулахгүйн тулд зэрэг тоглох хүн хязгаартай,
- * олуулаа болох тусам хөтчүүд чирэлтээ сийрэг илгээнэ (RoomView.gap)
+ * олуулаа болох тусам хөтчүүд чирэлтээ сийрэг илгээнэ (RoomView.gap). Процесс цагийнхаа MAX_LOAD-оос илүүд нь завгүй байвал
+ * (аль ч шалтгаанаар) шинэ хүн авахгүй: сервер хэр хурдан болохоос үл хамаарна. Улаан дохио өгөхөд — stopGames.
  */
-const MAX_PEOPLE = 80;
-const gapFor = (n: number) => (n > 40 ? 120 : n > 16 ? 80 : 45);
+const MAX_PEOPLE = 40;
+const MAX_LOAD = 0.5;
+const gapFor = (n: number) => (n > 20 ? 120 : n > 8 ? 80 : 45);
 /** Нэг хаягаас минутад (ангийн бүх төхөөрөмж нэг хаягаар гардаг тул өгөөмөр) */
 const JOINS_PER_MINUTE = 120;
 
@@ -59,8 +62,16 @@ type Room = {
   usedAt: number;
 };
 
-type Store = { rooms: Map<string, Room>; timer: NodeJS.Timeout | null; joins: Map<string, number[]>; swept: number };
-const store: Store = ((globalThis as { __zkhSnow?: Store }).__zkhSnow ??= { rooms: new Map(), timer: null, joins: new Map(), swept: 0 });
+type Store = {
+  rooms: Map<string, Room>;
+  timer: NodeJS.Timeout | null;
+  joins: Map<string, number[]>;
+  swept: number;
+  /** Процесс хэр завгүй байгаа (0–1), сүүлийн хэдэн секундийн дундаж; loop — өмнөх хэмжилт */
+  load: number;
+  loop: EventLoopUtilization | null;
+};
+const store: Store = ((globalThis as { __zkhSnow?: Store }).__zkhSnow ??= { rooms: new Map(), timer: null, joins: new Map(), swept: 0, load: 0, loop: null });
 
 const people = () => [...store.rooms.values()].reduce((sum, room) => sum + room.players.length, 0);
 const here = (room: Room) => room.players.filter((p) => p.client);
@@ -230,6 +241,12 @@ function sweep(now: number) {
   for (const [ip, times] of store.joins) if (now - times[times.length - 1] > 60_000) store.joins.delete(ip);
 }
 
+function measure() {
+  const loop = performance.eventLoopUtilization();
+  if (store.loop) store.load += (performance.eventLoopUtilization(loop, store.loop).utilization - store.load) / 4;
+  store.loop = loop;
+}
+
 function tick() {
   store.timer = null;
   const now = Date.now();
@@ -245,6 +262,7 @@ function tick() {
   }
   if (now - store.swept > 1000) {
     store.swept = now;
+    measure();
     sweep(now);
   }
   run();
@@ -252,7 +270,12 @@ function tick() {
 
 /** Тоглолт явж байвал алхам тутам, зөвхөн хүлээж байвал секундэд хэдхэн удаа; өрөөгүй бол зогсоно */
 function run() {
-  if (store.timer || !store.rooms.size) return;
+  if (store.timer) return;
+  if (!store.rooms.size) {
+    store.load = 0;
+    store.loop = null;
+    return;
+  }
   const busy = [...store.rooms.values()].some((r) => r.phase !== "lobby");
   store.timer = setTimeout(tick, busy ? STEP_MS - 5 : 200);
 }
@@ -289,7 +312,7 @@ export function allowJoin(ip: string) {
 /** quick — өрсөлдөгч хүлээж буй хүнтэй шууд, байхгүй бол өөрөө хүлээнэ; new — найзуудын өрөө; код — байгаа өрөөнд */
 export function join(to: "quick" | "new" | { code: string }, face: number, member: Member | null): Seat | { error: string; status: number } {
   const now = Date.now();
-  if (people() >= MAX_PEOPLE) return { error: BUSY, status: 503 };
+  if (people() >= MAX_PEOPLE || store.load > MAX_LOAD) return { error: BUSY, status: 503 };
   let room: Room | undefined;
   if (typeof to === "object") {
     room = store.rooms.get(to.code);
@@ -381,6 +404,19 @@ export function act(seat: Seat, actions: SnowAction[]) {
     else if (kind === "r" && num(a) && num(b)) sim.release(kid, a, b, num(x) && num(y) ? { x, y } : undefined);
   }
   return true;
+}
+
+/** Улаан дохио өгөх мөчид (lib/alerts.ts): бүх тоглолт хаагдаж, сервер бүхэлдээ дохионд үлдэнэ. Хөтчүүд цэс рүүгээ буцна. */
+export function stopGames() {
+  const players = [...store.rooms.values()].flatMap((room) => room.players);
+  store.rooms.clear();
+  for (const p of players) {
+    try {
+      cut(p, {});
+    } catch (err) {
+      console.error("[snow] холболт хаагдсангүй:", err);
+    }
+  }
 }
 
 /** Өрөөнд сууж буй алба хаагч (урилга илгээхэд) */

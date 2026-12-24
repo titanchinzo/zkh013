@@ -4,6 +4,7 @@ import Alert from "@/lib/models/Alert";
 import Personnel from "@/lib/models/Personnel";
 import { ALERT_LEVEL_MARK, ALERT_RING_MINUTES, alertLevel } from "@/lib/hr";
 import { pushToDevices, type PushPayload } from "@/lib/push";
+import { stopGames } from "@/lib/snow/rooms";
 
 // Товлосон мэдээллийг шалгах давтамж — ALERT_CHECK_MS-ээр өөрчилж болно (туршилтад)
 const CHECK_MS = Number(process.env.ALERT_CHECK_MS) || 30_000;
@@ -49,7 +50,10 @@ async function announceOne(filter: Record<string, unknown>, now: Date) {
     { returnDocument: "after" }
   ).lean<AlertPush>();
   if (!alert) return null;
-  const exclude = alertLevel(alert.level) === "red" ? await alarmOffUsers() : undefined;
+  const red = alertLevel(alert.level) === "red";
+  // Шинэ жилийн тоглоом энэ процесст ажилладаг — дохио түгээхэд сервер чөлөөтэй байна
+  if (red) stopGames();
+  const exclude = red ? await alarmOffUsers() : undefined;
   return pushToDevices(alertPush(alert), undefined, undefined, { exclude });
 }
 

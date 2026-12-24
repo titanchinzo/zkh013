@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { onShutdown } from "@/lib/shutdown";
 import { act, connect } from "@/lib/snow/rooms";
 import type { SnowAction } from "@/lib/snow/shared";
 
@@ -33,10 +34,12 @@ export async function GET(req: NextRequest, { params }: Context) {
         }
       };
       const heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
+      const forget = onShutdown(() => cleanup());
       cleanup = () => {
         if (!open) return;
         open = false;
         clearInterval(heartbeat);
+        forget();
         leave?.();
         try {
           controller.close();
