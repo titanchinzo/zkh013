@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { getCurrentRole } from "@/lib/auth-role";
-import { ROLE_LABELS, canManageTraining, canReview, isHrRole, isNewsRole } from "@/lib/roles";
+import { ROLE_LABELS, canManageTraining, canReview, handlesMessages, isHrRole, isNewsRole } from "@/lib/roles";
 import { FestiveGarland } from "@/components/festive/decor";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -38,10 +38,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           { href: "/admin/bus", label: "Автобус" },
         ]
       : []),
+    // Сайтын «Холбоо барих»-аар ирсэн зурвас — хүний нөөц, нийтлэгч
+    ...(handlesMessages(role) ? [{ href: "/admin/messages", label: "Ирсэн зурвас" }] : []),
     ...(role === "admin"
       ? [
           { href: "/admin/holidays", label: "Баяр, дуу" },
-          { href: "/admin/messages", label: "Ирсэн зурвас" },
           { href: "/admin/users", label: "Хэрэглэгч, эрх" },
         ]
       : []),

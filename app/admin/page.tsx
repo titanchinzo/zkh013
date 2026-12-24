@@ -10,15 +10,15 @@ import Song from "@/lib/models/Song";
 import { BUILT_IN_SONGS } from "@/lib/festive";
 import { auth } from "@clerk/nextjs/server";
 import { getCurrentRole } from "@/lib/auth-role";
-import { canManageTraining, isHrRole, isNewsRole } from "@/lib/roles";
+import { canManageTraining, handlesMessages, isHrRole, isNewsRole } from "@/lib/roles";
 import { todayUb } from "@/lib/hr";
 
 const DESCRIPTIONS = {
   admin: "Танд бүх контент болон хэрэглэгчийн эрхийг удирдах эрх бий.",
   moderator: "Танд шинэ мэдээг хянаж, зөвшөөрөх эрх бий.",
   publisher:
-    "Танд мэдээ бэлтгэж оруулах, сургалтын материалыг хариуцах эрх бий. Таны мэдээ хянагч зөвшөөрсний дараа сайтад нийтлэгдэнэ.",
-  hr: "Танд алба хаагчдын ирц, харуул хоногийн манаа, утасны бүртгэл, зарлан мэдээллийг удирдах эрх бий.",
+    "Танд мэдээ бэлтгэж оруулах, сургалтын материал, сайтаар ирсэн зурвасыг хариуцах эрх бий. Таны мэдээ хянагч зөвшөөрсний дараа сайтад нийтлэгдэнэ.",
+  hr: "Танд алба хаагчдын ирц, харуул хоногийн манаа, утасны бүртгэл, зарлан мэдээллийг удирдах, сайтаар ирсэн зурвасыг хариуцах эрх бий.",
 };
 
 // Карт бүр дээр дарахад тухайн хэсэг рүү орно
@@ -64,11 +64,12 @@ export default async function AdminDashboard() {
   await connectToDatabase();
 
   const isAdmin = role === "admin";
+  const inbox = handlesMessages(role);
   const [news, hr, messages, unread, songs, materials] = await Promise.all([
     isNewsRole(role) ? newsStats(role) : Promise.resolve([]),
     isHrRole(role) ? hrStats() : Promise.resolve([]),
-    isAdmin ? ContactMessage.countDocuments({}) : Promise.resolve(null),
-    isAdmin ? ContactMessage.countDocuments({ read: false }) : Promise.resolve(0),
+    inbox ? ContactMessage.countDocuments({}) : Promise.resolve(null),
+    inbox ? ContactMessage.countDocuments({ read: false }) : Promise.resolve(0),
     isAdmin ? Song.countDocuments({}) : Promise.resolve(null),
     canManageTraining(role) ? TrainingMaterial.countDocuments({}) : Promise.resolve(null),
   ]);

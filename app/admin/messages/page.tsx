@@ -51,7 +51,8 @@ export default function MessagesPage() {
       <div>
         <h1 className="text-2xl font-bold text-foreground">Ирсэн зурвас</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Сайтын «Холбоо барих» маягтаар иргэдийн илгээсэн зурвас. Хариуг илгээгчийн и-мэйл рүү бичнэ.
+          Сайтын «Холбоо барих» маягтаар иргэдийн илгээсэн зурвас. Хариуг илгээгчийн и-мэйл рүү бичнэ. Хүний нөөц,
+          нийтлэгч хамт хариуцна: нэг нь «Уншсан» болгоход бусдад нь ч уншсан гэж харагдана.
           {unread > 0 && <span className="text-primary"> Уншаагүй: {unread}</span>}
         </p>
       </div>

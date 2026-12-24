@@ -3,9 +3,10 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import ContactMessage from "@/lib/models/ContactMessage";
 import { getCurrentRole } from "@/lib/auth-role";
+import { canReadMessages } from "@/lib/roles";
 
 async function guard(params: Promise<{ id: string }>) {
-  if ((await getCurrentRole()) !== "admin") return { error: NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 }) };
+  if (!canReadMessages(await getCurrentRole())) return { error: NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 }) };
   const { id } = await params;
   if (!isValidObjectId(id)) return { error: NextResponse.json({ error: "Олдсонгүй" }, { status: 404 }) };
   await connectToDatabase();

@@ -28,6 +28,16 @@ export function canManageTraining(role: Role) {
   return role === "admin" || role === "publisher";
 }
 
+/** Сайтын «Холбоо барих»-аар ирсэн зурвасыг хариуцах — хүний нөөц, нийтлэгч (цэс, хянах самбарт нь харагдана) */
+export function handlesMessages(role: Role) {
+  return role === "hr" || role === "publisher";
+}
+
+/** Ирсэн зурвасыг нээх эрх. Админы цэс, самбарт харагдахгүй ч хаягаар нь (/admin/messages) орж чадна */
+export function canReadMessages(role: Role) {
+  return role === "admin" || handlesMessages(role);
+}
+
 /** Алба хаагчдын ирц, харуул, манаа, утасны бүртгэл, зарлан мэдээллийг удирдах эрх — нийтэд биш */
 export function isHrRole(role: Role) {
   return role === "admin" || role === "hr";

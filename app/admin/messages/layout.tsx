@@ -1,6 +1,6 @@
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireMessagesRole } from "@/lib/admin-guard";
 
 export default async function AdminMessagesLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  await requireMessagesRole();
   return children;
 }

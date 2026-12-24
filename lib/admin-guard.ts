@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentRole } from "@/lib/auth-role";
-import { canManageTraining, isHrRole, isNewsRole } from "@/lib/roles";
+import { canManageTraining, canReadMessages, isHrRole, isNewsRole } from "@/lib/roles";
 
 /** Зөвхөн админд зориулсан хуудсанд: бусад эрхтэй бол хянах самбар руу буцаана */
 export async function requireAdmin() {
@@ -16,6 +16,11 @@ export async function requireNewsRole() {
 /** Сургалтын материал — админ, нийтлэгч (сургалт бэлтгэлийг хариуцна) */
 export async function requireTrainingRole() {
   if (!canManageTraining(await getCurrentRole())) redirect("/admin");
+}
+
+/** Ирсэн зурвас — хүний нөөц, нийтлэгч (админ хаягаар нь) */
+export async function requireMessagesRole() {
+  if (!canReadMessages(await getCurrentRole())) redirect("/admin");
 }
 
 /** Ирц, алба хаагчид, утасны бүртгэл, зарлан мэдээлэх — зөвхөн админ, хүний нөөц */
