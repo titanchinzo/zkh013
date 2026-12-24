@@ -27,7 +27,8 @@ export default async function AdminHolidaysPage() {
     // Сонгоогүй эсвэл сонгосон дуу нь устсан бол анхных нь
     const chosen = choices.songs[h.id];
     const song = chosen && (chosen === NO_SONG || known.has(chosen)) ? chosen : (DEFAULT_SONGS[h.id] ?? NO_SONG);
-    return { ...h, song, shown: !choices.hidden.includes(h.id), active: h.id === now };
+    const game = h.id === "shine-jil" ? !choices.gameOff : undefined;
+    return { ...h, song, shown: !choices.hidden.includes(h.id), active: h.id === now, game };
   });
 
   return (

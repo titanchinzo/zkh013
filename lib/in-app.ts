@@ -5,6 +5,9 @@
 
 export const APP_FRAME_NAME = "zkh013-app";
 
+/** «Сайт» доторх шинэ жилийн тоолуурыг дарахад аппад илгээх мэдээ: тоглоомыг апп өөрөө бүтэн дэлгэцээр нээнэ */
+export const OPEN_SNOW = "zkh-open-snow";
+
 /** Апп доторх сайтын цэс, хөлөөс нуух холбоосууд */
 export const HIDDEN_IN_APP: readonly string[] = ["/download"];
 

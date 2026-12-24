@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { festiveOn, festiveTime, ubDay, type Festive, type FestiveSettings } from "@/lib/festive";
+import { festiveOn, festiveTime, snowGameOn, ubDay, type Festive, type FestiveSettings } from "@/lib/festive";
 
 const Settings = createContext("");
 
@@ -35,17 +35,19 @@ export function FestiveProvider({ settings, children }: { settings: string; chil
 // үлдэж, дахин ачаалахад арилна.
 let preview: string | null | undefined;
 // Сонголт бүрд сүүлд тооцсон нь — ижил өдөр, ижил сонголтод ижил объект (useSyncExternalStore)
-const known = new Map<string, { day: number; festive: Festive | null }>();
+type Today = { day: number; festive: Festive | null; game: Festive | null };
+const known = new Map<string, Today>();
 
-function current(settings: string) {
+function current(settings: string): Today {
   if (preview === undefined) preview = new URLSearchParams(window.location.search).get("odor");
   const now = festiveTime(preview);
   const day = ubDay(now);
   const last = known.get(settings);
-  if (last?.day === day) return last.festive;
-  const festive = festiveOn(now, settings ? (JSON.parse(settings) as FestiveSettings) : undefined);
-  known.set(settings, { day, festive });
-  return festive;
+  if (last?.day === day) return last;
+  const chosen = settings ? (JSON.parse(settings) as FestiveSettings) : undefined;
+  const today = { day, festive: festiveOn(now, chosen), game: snowGameOn(now, chosen) };
+  known.set(settings, today);
+  return today;
 }
 
 /** Нээлттэй үлдсэн хуудас ч шөнө дунд өдөр солигдсоныг мэднэ (шинэ жилийн 00:00 цагт г.м): минут тутам, буцаж ороход */
@@ -61,5 +63,11 @@ function subscribe(onChange: () => void) {
 /** Одоо харагдах баяр — зөвхөн хөтөч дээр тооцно (сервер дээр null — hydration зөрөхгүй) */
 export function useFestive() {
   const settings = useContext(Settings);
-  return useSyncExternalStore(subscribe, () => current(settings), () => null);
+  return useSyncExternalStore(subscribe, () => current(settings).festive, () => null);
+}
+
+/** «Цасны тулаан» тоглоом нээлттэй бол шинэ жил хүртэлх хоног (lib/festive.ts snowGameOn) */
+export function useSnowGame() {
+  const settings = useContext(Settings);
+  return useSyncExternalStore(subscribe, () => current(settings).game, () => null);
 }

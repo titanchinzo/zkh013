@@ -110,10 +110,10 @@ export function FestiveGarland({ className }: { className: string }) {
   );
 }
 
-/** Сайт, админы бүх хуудсанд (app/layout.tsx): тэнгэр, баярын дуу; салют нүүр хуудсанд. Апп (/app) өөрийнхийгөө харуулна. */
+/** Сайт, админы бүх хуудсанд (app/layout.tsx): тэнгэр, баярын дуу; салют нүүр хуудсанд. Апп (/app), тоглоом (/togloom) өөрсдийнхөө. */
 export function SiteFestive() {
   const pathname = usePathname();
-  if (pathname === "/app" || pathname.startsWith("/app/")) return null;
+  if (pathname === "/app" || pathname.startsWith("/app/") || pathname === "/togloom") return null;
   return (
     <>
       <FestiveSky fireworks={pathname === "/"} />

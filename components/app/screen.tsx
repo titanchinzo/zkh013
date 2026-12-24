@@ -1,18 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 
 /** Утсан дээрх аппын бүтэн дэлгэцийн цонх — буцах товчтой толгой, гүйдэг бие (мэдээ, хүний нөөцийн хэрэгсэл) */
 export function Screen({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    // Арын хуудас гүйхгүй
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useScrollLock();
   return (
     // Компьютерийн апп: зүүн цэсний (w-20) баруун талд, өргөн агуулгатай
     <div className="fixed inset-0 z-50 flex flex-col bg-background desktop:left-20" role="dialog" aria-label={title}>

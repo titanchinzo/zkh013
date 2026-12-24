@@ -37,6 +37,7 @@ import {
   inlineMedia,
 } from "@/lib/chat-shared";
 import { usePolling } from "@/lib/use-polling";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import {
   clearChatHistory,
   deleteFileBlobs,
@@ -1099,14 +1100,7 @@ export function Conversation({ userId, onBack }: { userId: string; onBack: () =>
   }, [userId, poll]);
   usePolling(poll, POLL_MS.conversation);
 
-  // Чат нээлттэй үед ард байгаа хуудас гүйлгэгдэхгүй
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useScrollLock();
 
   useLayoutEffect(() => {
     const el = listRef.current;

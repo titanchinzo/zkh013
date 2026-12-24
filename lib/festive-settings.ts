@@ -11,7 +11,7 @@ import { BUILT_IN_SONGS, NO_SONG, isHolidayId, type BuiltInSongId, type FestiveS
 const KEY = "festive";
 
 /** Хадгалсан хэлбэр: дуу — NO_SONG, кодтой хамт ирсэн дууны id эсвэл Song-ийн _id */
-export type FestiveChoices = { songs: Partial<Record<HolidayId, string>>; hidden: HolidayId[] };
+export type FestiveChoices = { songs: Partial<Record<HolidayId, string>>; hidden: HolidayId[]; gameOff: boolean };
 
 export const isBuiltInSong = (id: string): id is BuiltInSongId => Object.hasOwn(BUILT_IN_SONGS, id);
 
@@ -21,10 +21,10 @@ export const songSrc = (url: string) => (url.startsWith(PRIVATE_PREFIX) ? `/song
 
 export async function getFestiveChoices(): Promise<FestiveChoices> {
   await connectToDatabase();
-  const doc = await Setting.findById(KEY).lean<{ value?: { songs?: Record<string, unknown>; hidden?: unknown } }>();
+  const doc = await Setting.findById(KEY).lean<{ value?: { songs?: Record<string, unknown>; hidden?: unknown; gameOff?: unknown } }>();
   const songs = Object.entries(doc?.value?.songs ?? {}).filter(([id, song]) => isHolidayId(id) && typeof song === "string");
   const hidden = Array.isArray(doc?.value?.hidden) ? doc.value.hidden.filter(isHolidayId) : [];
-  return { songs: Object.fromEntries(songs), hidden };
+  return { songs: Object.fromEntries(songs), hidden, gameOff: doc?.value?.gameOff === true };
 }
 
 async function read(): Promise<FestiveSettings> {
@@ -41,7 +41,7 @@ async function read(): Promise<FestiveSettings> {
     // Устсан дуу — анхных руугаа буцна
     else if (byId.has(id)) songs[holiday] = byId.get(id)!;
   }
-  return { songs, hidden: choices.hidden };
+  return { songs, hidden: choices.hidden, gameOff: choices.gameOff };
 }
 
 const NONE: FestiveSettings = { songs: {}, hidden: [] };
@@ -98,6 +98,9 @@ export const chooseSong = (holiday: HolidayId, song: string, userId: string) =>
 
 export const showHoliday = (holiday: HolidayId, shown: boolean, userId: string) =>
   save(shown ? { $pull: { "value.hidden": holiday } } : { $addToSet: { "value.hidden": holiday } }, userId);
+
+/** Шинэ жилийн «Цасны тулаан» тоглоомыг нээх, хаах */
+export const openGame = (open: boolean, userId: string) => save({ $set: { "value.gameOff": !open } }, userId);
 
 /** Дууг устгасны дараа: түүнийг сонгосон баярууд анхны тохиргоо руугаа буцна */
 export async function forgetSong(song: string, userId: string) {

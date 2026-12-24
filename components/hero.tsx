@@ -1,3 +1,5 @@
+import type { CSSProperties, ReactNode } from "react";
+import Image from "next/image";
 import { HeroSlideshow, type HeroSlide } from "@/components/hero-slideshow";
 import { connectToDatabase } from "@/lib/mongodb";
 import News from "@/lib/models/News";
@@ -5,10 +7,12 @@ import { isUsableImageUrl } from "@/lib/images";
 import { toMgl } from "@/lib/mgl/convert";
 import { getTranslator, type Translate } from "@/lib/mgl/server";
 import { MglFrame } from "@/components/mgl/mgl-ornaments";
-import { festiveOn, festiveTime } from "@/lib/festive";
+import { festiveOn, festiveTime, snowGameOn } from "@/lib/festive";
 import { getFestiveSettings } from "@/lib/festive-settings";
 import { FestiveIcon } from "@/components/festive/icon";
+import { FestiveScene } from "@/components/festive/scene";
 import { THEMES } from "@/components/festive/themes";
+import { SnowPill } from "@/components/snow/entry";
 import { cn } from "@/lib/utils";
 
 const BASE_SLIDES: HeroSlide[] = [1, 2, 3, 4].map((n) => ({
@@ -47,7 +51,10 @@ export async function Hero({ odor }: { odor: string | null }) {
   const [newsSlides, { script, t }, settings] = await Promise.all([getNewsSlides(), getTranslator(), getFestiveSettings()]);
   // Баярын өдрүүдэд (lib/festive.ts): баяр хүртэлх хоног / мэндчилгээ, зарим баярт үндсэн зургийн оронд нутаг усны гэрэл
   // зураг — серверт тооцно (хуудас үсрэхгүй)
-  const festive = festiveOn(festiveTime(odor), settings);
+  const now = festiveTime(odor);
+  const festive = festiveOn(now, settings);
+  // Шинэ жил хүртэлх хоногийг дарахад тоглоом нээгдэнэ (өөр баярын төрх түр давамгайлсан өдөр доор нь гарна)
+  const game = snowGameOn(now, settings);
   const photos = (festive && THEMES[festive.id].photos)?.map((photo) => ({ src: photo.src, alt: photo.place, photo }));
   const seen = new Set<string>();
   let slides: HeroSlide[] = [...(photos ?? []), ...newsSlides, ...(photos ? [] : BASE_SLIDES)].filter((slide) => {
@@ -62,12 +69,25 @@ export async function Hero({ odor }: { odor: string | null }) {
     slides = slides.map((slide, i) => (slide.newsTitle ? { ...slide, newsTitle: titles[i] } : slide));
   }
 
+  // Баярын хөдөлгөөнт зураг: том дэлгэцэнд доод ирмэгээр нь тууз, утсанд агуулгын дээр карт; Их дүйчин өдөр Бурхан багш
+  const card = festive && (
+    <FestiveScene
+      id={festive.id}
+      year={festive.year}
+      kind="card"
+      className={cn("relative mx-auto w-full max-w-md rounded-2xl border border-white/25 shadow-lg shadow-black/50 md:hidden", THEMES[festive.id].tall ? "h-44" : "h-28")}
+    />
+  );
+  const buddha = festive?.id === "burhan-bagsh";
+
   return (
     <section
       id="hero"
       className="relative min-h-screen flex items-center justify-center overflow-hidden tactical-grid bg-black"
+      // Баярын хөдөлгөөнт зургийн өндөр — агуулга, слайдын цэгүүд түүнээс дээш байрлана
+      style={{ "--scene": "clamp(96px, 18vh, 170px)" } as CSSProperties}
     >
-      <HeroSlideshow slides={slides} newsLabel={t("МЭДЭЭ")} vertical={mgl} />
+      <HeroSlideshow slides={slides} newsLabel={t("МЭДЭЭ")} vertical={mgl} scene={Boolean(festive)} />
       {/* Бичиг тод харагдуулах бараан давхарга; баярын гэрэл зурагтай үед захаараа гэгээтэй — нутаг ус харагдана */}
       <div
         className={cn("absolute inset-0 z-20", !photos && "bg-black/65")}
@@ -81,16 +101,20 @@ export async function Hero({ odor }: { odor: string | null }) {
           <div className="absolute top-1/2 left-1/2 w-1/2 h-0.5 bg-gradient-to-r from-primary/50 to-transparent origin-left radar-sweep" />
         </div>
       </div>
+      {festive && <FestiveScene id={festive.id} year={festive.year} kind="strip" className="absolute inset-x-0 bottom-0 z-[26] h-(--scene) max-md:hidden" />}
       {mgl ? (
-        <MglHeroContent t={t} />
+        <MglHeroContent t={t} card={card} buddha={buddha} />
       ) : (
-      <div className="relative z-30 container mx-auto px-4 text-center">
-        <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up">
-          {festive && (
+      // Захын зай нь доорх слайдын цэгүүд, зургийн эзний холбоосыг халхалж болох тул товшилтыг зөвхөн агуулга нь авна
+      <div className={cn("pointer-events-none relative z-30 container mx-auto px-4 text-center", festive && "pt-28 pb-24 md:pb-[calc(var(--scene)+5.5rem)] lg:pb-[calc(var(--scene)+1rem)]")}>
+        <div className="pointer-events-auto max-w-4xl mx-auto space-y-6 animate-fade-in-up">
+          {card}
+          {buddha && <Buddha className="mx-auto max-md:hidden" />}
+          {festive && festive.id !== game?.id && (
             <p
               data-bayar="greeting"
               className={cn(
-                "mx-auto flex w-fit items-center gap-2 rounded-full border bg-gradient-to-r px-4 py-1.5 text-sm font-semibold text-white shadow-lg shadow-black/40",
+                "mx-auto flex w-fit items-center gap-2 rounded-3xl border bg-gradient-to-r px-4 py-1.5 text-sm font-semibold text-balance text-white shadow-lg shadow-black/40",
                 THEMES[festive.id].pillTone
               )}
             >
@@ -98,6 +122,7 @@ export async function Hero({ odor }: { odor: string | null }) {
               {festive.title}
             </p>
           )}
+          {game && <SnowPill game={game} href={odor ? `/togloom?odor=${encodeURIComponent(odor)}` : "/togloom"} />}
           {/* Дарахад "Ангийн тухай" хэсэгт Р.Гаваагийн намтар нээгдэнэ (components/unit-history.tsx) */}
           <a
             href="#hun-gavaa"
@@ -136,14 +161,33 @@ export async function Hero({ odor }: { odor: string | null }) {
   );
 }
 
+const BUDDHA_CSS = `
+.buddha-rays { background: repeating-conic-gradient(rgb(255 222 130 / .5) 0 5deg, transparent 5deg 15deg); mask: radial-gradient(closest-side, #000 35%, transparent); -webkit-mask: radial-gradient(closest-side, #000 35%, transparent); animation: buddha-rays 90s linear infinite; }
+@keyframes buddha-rays { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .buddha-rays { animation: none; } }
+`;
+
+/** Их дүйчин өдөр: алтан туяатай Бурхан багш мэндчилгээний дээр (утсанд картын голд — components/festive/scene/buddha.ts) */
+function Buddha({ className }: { className: string }) {
+  return (
+    <div className={cn("relative h-[clamp(150px,26vh,270px)] w-fit shrink-0", className)} data-bayar="buddha">
+      <style>{BUDDHA_CSS}</style>
+      <div aria-hidden className="buddha-rays absolute -inset-x-[48%] top-1/2 aspect-square -translate-y-1/2" />
+      <Image src="/holiday/buddha.svg" alt="Бурхан багш" width={240} height={284} preload className="relative h-full w-auto drop-shadow-[0_0_28px_rgba(255,214,120,.75)]" />
+    </div>
+  );
+}
+
 /**
  * Монгол бичгийн горим: гарчиг, тэмдэг нь алхан хээтэй хүрээн доторх босоо баганууд, товчнууд хажууд нь.
  * Утас, таблет дээр багтахгүй тул товчнууд хүрээний доор шилжинэ.
  */
-function MglHeroContent({ t }: { t: Translate }) {
+function MglHeroContent({ t, card, buddha }: { t: Translate; card: ReactNode; buddha: boolean }) {
   return (
-    <div className="relative z-30 flex w-full justify-center px-4 py-24 lg:py-28">
-      <div className="flex max-w-full flex-col items-center gap-6 animate-fade-in-up lg:flex-row lg:gap-8">
+    <div className="pointer-events-none relative z-30 flex w-full justify-center px-4 py-24 lg:py-28">
+      <div className="pointer-events-auto flex w-full max-w-full flex-col items-center gap-6 animate-fade-in-up lg:w-auto lg:flex-row lg:gap-8">
+        {card}
+        {buddha && <Buddha className="max-xl:hidden" />}
         <MglFrame className="h-[min(58vh,480px)] max-w-full bg-black/40 backdrop-blur-[2px] lg:h-[min(68vh,560px)]">
           <div className="flex h-full max-w-full flex-row items-stretch gap-2.5 overflow-x-auto px-2.5 py-5 sm:gap-6 sm:px-6 sm:py-7">
             <a

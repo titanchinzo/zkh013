@@ -13,7 +13,9 @@ import { uploadFile } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 
 export type SongItem = { id: string; title: string; artist: string; src: string; size: number; builtIn: boolean };
-type HolidayItem = HolidayDates & { song: string; shown: boolean; active: boolean };
+/** game — баярын тоглоомтой бол (шинэ жил) нээлттэй эсэх */
+type HolidayItem = HolidayDates & { song: string; shown: boolean; active: boolean; game?: boolean };
+type Choice = Partial<Pick<HolidayItem, "song" | "shown" | "game">>;
 
 const LISTEN_VOLUME = 0.6;
 const select =
@@ -314,14 +316,14 @@ function HolidayRow({ holiday, songs, today }: { holiday: HolidayItem; songs: So
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   // Хадгалж байх хооронд шинэ сонголтыг харуулна; серверийн утга ирмэгц түүгээр солигдоно
-  const [pending, setPending] = useState<{ song?: string; shown?: boolean } | null>(null);
+  const [pending, setPending] = useState<Choice | null>(null);
   const [status, setStatus] = useState<"" | "saving" | "saved">("");
   const [error, setError] = useState("");
   const { id, name, day, from, to, active } = holiday;
-  const { song, shown } = { ...holiday, ...pending };
+  const { song, shown, game } = { ...holiday, ...pending };
   const year = Number(day.slice(0, 4));
 
-  async function save(change: { song?: string; shown?: boolean }) {
+  async function save(change: Choice) {
     setPending(change);
     setStatus("saving");
     setError("");
@@ -394,6 +396,18 @@ function HolidayRow({ holiday, songs, today }: { holiday: HolidayItem; songs: So
           {status === "saving" || refreshing ? "Хадгалж байна..." : status === "saved" ? <span className="text-primary">✓ Хадгаллаа</span> : ""}
         </span>
       </div>
+      {game !== undefined && (
+        <label className={cn("flex w-fit cursor-pointer items-center gap-2 text-sm text-foreground lg:col-span-3 lg:pl-13", !shown && "opacity-60")}>
+          <input
+            type="checkbox"
+            checked={game}
+            onChange={(e) => save({ game: e.target.checked })}
+            disabled={!shown || status === "saving"}
+            className="size-4 accent-primary"
+          />
+          «Цасны тулаан» тоглоом — баяр хүртэлх хоногийг дарахад нээгдэнэ
+        </label>
+      )}
       {error && <p role="alert" className="text-sm text-red-400 lg:col-span-3">{error}</p>}
     </li>
   );

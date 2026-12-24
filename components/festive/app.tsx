@@ -4,9 +4,11 @@ import { useState } from "react";
 import Image from "next/image";
 import { Camera, MapPin, X } from "lucide-react";
 import { festiveKey, type Festive } from "@/lib/festive";
-import { useFestive } from "@/lib/use-festive";
+import { useFestive, useSnowGame } from "@/lib/use-festive";
 import { FestiveGarland } from "@/components/festive/decor";
-import { THEMES, type Photo, type Theme } from "@/components/festive/themes";
+import { FestiveScene } from "@/components/festive/scene";
+import { THEMES, type Photo } from "@/components/festive/themes";
+import { SnowHop, SnowPill } from "@/components/snow/entry";
 import { cn } from "@/lib/utils";
 
 // Аппын баярын хэсгүүд (дээд чимэглэл, тэнгэр, дуу нь сайттай хуваалцана — decor.tsx, music.tsx): доод цэсний ирмэг,
@@ -27,23 +29,34 @@ export function FestiveCap() {
   );
 }
 
-/** Мэндчилгээний зураг (зарим нь дотроо ангийн тэмдэгтэй) */
-function CardArt({ card, zoom = 1 }: { card: Theme["card"]; zoom?: number }) {
+/**
+ * Шинэ жилийн картад: дарахад «Цасны тулаан» нээгдэнэ. Товчны талбай (after) бүх картыг хамарна — эцэг нь relative; товчинд
+ * transform (active:scale г.м) бүү тавь: дарах агшинд талбай нь товч хүртлээ агшиж, дарагдахгүй болно
+ */
+function PlayButton({ onPlay, className }: { onPlay: () => void; className: string }) {
   return (
-    <span className="relative flex shrink-0 items-center justify-center">
-      <Image src={card.src} alt="" width={card.w * zoom} height={card.h * zoom} />
-      {card.logo && <Image src="/logo.png" alt="" width={32 * zoom} height={42 * zoom} className="absolute" />}
-    </span>
+    <button
+      type="button"
+      onClick={onPlay}
+      data-bayar="play"
+      className={cn("flex w-fit items-center gap-1.5 rounded-full bg-white font-extrabold text-[#17265c] after:absolute after:inset-0 active:bg-sky-100", className)}
+    >
+      <SnowHop /> Цасаар тоглох
+    </button>
   );
 }
 
-/** «Нүүр»: баяр хүртэлх хоног, баярын өдөр мэндчилгээ. Хаасан бол энэ баярт дахин гарахгүй. */
-export function FestiveCard() {
+/**
+ * «Нүүр»: баяр хүртэлх хоног, баярын өдөр мэндчилгээ. Хаасан бол энэ баярт дахин гарахгүй. Шинэ жилээр картыг дарахад тоглоом
+ * нээгдэнэ; картыг хаасан, эсвэл өөр баярын төрх түр давамгайлсан өдрүүдэд шинэ жил хүртэлх хоног жижиг товчоор үлдэнэ.
+ */
+export function FestiveCard({ onPlay }: { onPlay: () => void }) {
   const festive = useFestive();
-  return festive && <Card key={festiveKey("card", festive)} festive={festive} />;
+  const game = useSnowGame();
+  return festive && <Card key={festiveKey("card", festive)} festive={festive} game={game} onPlay={onPlay} />;
 }
 
-function Card({ festive }: { festive: Festive }) {
+function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | null; onPlay: () => void }) {
   const key = festiveKey("card", festive);
   // Зөвхөн хөтөч дээр (useFestive) гарах тул localStorage-ийг шууд уншиж болно
   const [hidden, setHidden] = useState(() => {
@@ -53,8 +66,10 @@ function Card({ festive }: { festive: Festive }) {
       return false;
     }
   });
-  if (hidden) return null;
-  const { card, cardTone } = THEMES[festive.id];
+  const playable = game?.id === festive.id;
+  const pill = game && (hidden || !playable) && <SnowPill game={game} onPlay={onPlay} />;
+  if (hidden) return pill || null;
+  const { cardTone, tall } = THEMES[festive.id];
   const hide = () => {
     try {
       localStorage.setItem(key, "1");
@@ -62,24 +77,28 @@ function Card({ festive }: { festive: Festive }) {
     setHidden(true);
   };
   return (
-    <section
-      className={cn("relative flex items-center gap-4 overflow-hidden rounded-xl border bg-gradient-to-br p-4", cardTone)}
-      aria-label="Баярын мэндчилгээ"
-      data-bayar="card"
-    >
-      <CardArt card={card} />
-      <div className="min-w-0 flex-1 pr-4">
-        <p className="text-base font-extrabold text-white">{festive.title}</p>
-        <p className="mt-1 text-sm text-white/75">{festive.text}</p>
-      </div>
-      <button
-        onClick={hide}
-        aria-label="Мэндчилгээг хаах"
-        className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-full text-white/60 active:bg-white/10"
+    <>
+      <section
+        className={cn("relative overflow-hidden rounded-xl border bg-gradient-to-br", cardTone)}
+        aria-label="Баярын мэндчилгээ"
+        data-bayar="card"
       >
-        <X className="size-4" aria-hidden />
-      </button>
-    </section>
+        <FestiveScene id={festive.id} year={festive.year} kind="card" className={cn("relative", tall ? "h-44" : "h-28")} />
+        <div className="p-4">
+          <p className="text-base font-extrabold text-white">{festive.title}</p>
+          <p className="mt-1 text-sm text-white/75">{festive.text}</p>
+          {playable && <PlayButton onPlay={onPlay} className="mt-3 px-4 py-2 text-sm" />}
+        </div>
+        <button
+          onClick={hide}
+          aria-label="Мэндчилгээг хаах"
+          className="absolute right-1.5 top-1.5 z-10 flex size-8 items-center justify-center rounded-full bg-black/40 text-white active:bg-black/60"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      </section>
+      {pill}
+    </>
   );
 }
 
@@ -141,24 +160,34 @@ export function FestivePhoto() {
  * Компьютерийн апп нээгдэхэд хамгийн түрүүнд харагддаг чатын хоосон талбарт (яриа сонгоогүй үед): унжсан чимэглэл, том
  * мэндчилгээ, зарим баярт ард нь нутаг усны зураг. Эцэг нь байрлалтай (fixed), flex-col, голлуулсан байна.
  */
-export function FestiveWelcome() {
+export function FestiveWelcome({ onPlay }: { onPlay: () => void }) {
   const festive = useFestive();
+  const game = useSnowGame();
   if (!festive) return null;
-  const { card, cardTone } = THEMES[festive.id];
+  const { cardTone, tall } = THEMES[festive.id];
   const photo = photoOf(festive);
+  const playable = game?.id === festive.id;
   return (
     <>
       <FestiveGarland className="absolute inset-x-0 top-0" />
       {photo && <Backdrop photo={photo} className="absolute" />}
       <section
-        className={cn("mx-8 mb-8 flex max-w-lg flex-col items-center gap-4 rounded-2xl border bg-gradient-to-br px-10 py-8 text-center shadow-xl shadow-black/40", cardTone)}
+        className={cn("relative mx-8 mb-8 w-full max-w-lg overflow-hidden rounded-2xl border bg-gradient-to-br text-center shadow-xl shadow-black/40", cardTone)}
         aria-label="Баярын мэндчилгээ"
         data-bayar="welcome"
       >
-        <CardArt card={card} zoom={2} />
-        <p className="text-balance text-2xl font-extrabold text-white">{festive.title}</p>
-        <p className="text-balance text-white/80">{festive.text}</p>
+        <FestiveScene id={festive.id} year={festive.year} kind="card" className={cn("relative", tall ? "h-64" : "h-40")} />
+        <div className="flex flex-col items-center gap-3 px-10 pb-8 pt-6">
+          <p className="text-balance text-2xl font-extrabold text-white">{festive.title}</p>
+          <p className="text-balance text-white/80">{festive.text}</p>
+          {playable && <PlayButton onPlay={onPlay} className="mt-1 px-6 py-3 text-base" />}
+        </div>
       </section>
+      {game && !playable && (
+        <div className="mb-8">
+          <SnowPill game={game} onPlay={onPlay} />
+        </div>
+      )}
       {photo && <Credit photo={photo} className="absolute inset-x-4 bottom-4" />}
     </>
   );

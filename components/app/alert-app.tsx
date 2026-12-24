@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -47,6 +48,12 @@ import { FestiveCap, FestiveCard, FestivePhoto, FestiveWelcome } from "@/compone
 import { FestiveGarland, FestiveSky } from "@/components/festive/decor";
 import { FestiveMusic } from "@/components/festive/music";
 import { clearChatHistory } from "@/lib/chat-store";
+import type { Festive } from "@/lib/festive";
+import { OPEN_SNOW } from "@/lib/in-app";
+import { useSnowGame } from "@/lib/use-festive";
+
+// Шинэ жилийн тоглоомыг нээхэд л ачаална
+const SnowGame = dynamic(() => import("@/components/snow/snow-game").then((m) => m.SnowGame), { ssr: false });
 
 type DeviceStatus = "pending" | "approved" | "rejected" | "revoked";
 // direct — урилгаар орж ирсэн тул бүртгэл хүний нөөцийн зөвшөөрөлгүй шууд идэвхжинэ
@@ -121,7 +128,8 @@ function urlBase64ToUint8Array(base64: string) {
 // «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
 // мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Сургалт» — сургалтын материал (?tab=training); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
 // хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready);
-// «Автобус» — чиглэлүүд, автобусны байршил (?tab=bus, чиглэл ?route=<id>, чиглэлгүй автобус ?bus=<id>)
+// «Автобус» — чиглэлүүд, автобусны байршил (?tab=bus, чиглэл ?route=<id>, чиглэлгүй автобус ?bus=<id>);
+// «Цасны тулаан» — шинэ жилийн тоглоом (?snow=1, хамт олны урилга ?snow=<код>)
 type Tab = "home" | "news" | "training" | "chat" | "phones" | "bus";
 const TITLES: Record<Tab, string> = {
   home: "Зарлан мэдээлэх",
@@ -147,6 +155,9 @@ export function AlertApp() {
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
   const bus = params.get("bus");
   const route = params.get("route");
+  // Улирал нь биш, эсвэл админ хаасан бол тоглоом нээгдэхгүй — «Нүүр» харагдана
+  const game = useSnowGame();
+  const snow = game && params.get("snow");
   const tab: Tab =
     chatWith || params.get("tab") === "chat"
       ? "chat"
@@ -264,7 +275,7 @@ export function AlertApp() {
           <h1 className="text-xl font-bold text-foreground">{approved ? TITLES[tab] : TITLES.home}</h1>
         </div>
         {/* Баярын дуу — түгжээтэй үед тоглохгүй (тайлахад үргэлжилнэ), дохио дуугарахад зогсоно. Компьютерт зүүн цэсэнд */}
-        {approved && !locked && !desktop && <FestiveMusic placement="header" />}
+        {approved && !locked && !desktop && !snow && <FestiveMusic placement="header" />}
       </header>
 
       <InstallHint />
@@ -301,6 +312,8 @@ export function AlertApp() {
           manage={manage}
           bus={bus}
           route={route}
+          game={game}
+          snow={snow}
           sitePage={sitePage}
           ring={ring}
           apk={apk}
@@ -752,6 +765,8 @@ function ApprovedView({
   manage,
   bus,
   route,
+  game,
+  snow,
   sitePage,
   ring,
   apk,
@@ -766,6 +781,9 @@ function ApprovedView({
   // Газрын зураг дээр харж буй чиглэлгүй автобус, чиглэл
   bus: string | null;
   route: string | null;
+  // «Цасны тулаан» нээлттэй бол шинэ жил хүртэлх хоног; snow — тоглоом дэлгэц дээр байна («1» эсвэл урилгын код)
+  game: Festive | null;
+  snow: string | null;
   sitePage: string | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
@@ -869,7 +887,7 @@ function ApprovedView({
     } else window.history.replaceState(null, "", "/app?tab=chat");
   }, []);
   // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл — feed.requests нь зөвхөн тэдэнд ирдэг)
-  const overlay = Boolean(chatWith || newsId || write || bus || route || (feed?.requests !== undefined && manage));
+  const overlay = Boolean(chatWith || newsId || write || bus || route || snow || (feed?.requests !== undefined && manage));
   const switchTab = (next: Tab) => {
     // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
     if (overlay) {
@@ -963,6 +981,27 @@ function ApprovedView({
     } else window.history.replaceState(null, "", "/app?tab=bus");
   }, []);
 
+  // «Цасны тулаан»: шинэ жил хүртэлх хоногийг дарахад — «Нүүр», чатын мэндчилгээ, «Сайт»-ын нүүр (iframe-ээс мэдээ ирнэ)
+  const openSnow = useCallback(() => {
+    pushed.current = true;
+    window.history.pushState(null, "", "/app?snow=1");
+  }, []);
+  const closeSnow = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else window.history.replaceState(null, "", "/app");
+  }, []);
+  // Урилгын кодыг уншсан: апп түгжигдээд тайлагдахад дахин орохгүй, байсан тоглолт нь үргэлжилнэ
+  const clearInvite = useCallback(() => window.history.replaceState(null, "", "/app?snow=1"), []);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data === OPEN_SNOW) openSnow();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [openSnow]);
+
   /** 404 — мэдээллийг устгасан эсвэл хугацаа нь дууссан: дохио мөн зогсоно */
   async function ack(id: string) {
     const res = await fetch(`/api/app/alerts/${id}/ack`, { method: "POST" }).catch(() => null);
@@ -984,7 +1023,7 @@ function ApprovedView({
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
-      <FestiveSky fireworks={tab === "home"} />
+      {!snow && <FestiveSky fireworks={tab === "home"} />}
       {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
       {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
@@ -997,6 +1036,7 @@ function ApprovedView({
             onAck={ack}
             onRequests={setRequests}
             onManage={openManage}
+            onPlay={openSnow}
           />
         ) : (
           <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>
@@ -1024,7 +1064,7 @@ function ApprovedView({
       )}
       {tab === "chat" && !chatWith && wide && (
         <div className="fixed inset-y-0 left-[25rem] right-0 z-20 flex flex-col items-center justify-center gap-2 bg-background text-muted-foreground">
-          <FestiveWelcome />
+          <FestiveWelcome onPlay={openSnow} />
           <MessageCircle className="size-10" aria-hidden />
           <p className="text-sm">Чатлах хүнээ зүүн талаас сонгоно уу</p>
         </div>
@@ -1039,6 +1079,11 @@ function ApprovedView({
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
       {route && <RouteScreen key={route} id={route} onBack={closeBus} />}
       {bus && !route && <BusScreen selected={bus} onBack={closeBus} onSelect={selectBus} />}
+      {game && snow && (
+        <div className="fixed inset-0 z-50 bg-[#1a2458] desktop:left-20" role="dialog" aria-label="Цасны тулаан">
+          <SnowGame place="app" code={snow === "1" ? null : snow} onCode={clearInvite} onClose={closeSnow} title={game.title} music={!desktop} />
+        </div>
+      )}
       {(desktop || !overlay) && <BottomNav
           tab={tab}
           unread={unread}
@@ -1173,6 +1218,7 @@ function HomeView({
   onAck,
   onRequests,
   onManage,
+  onPlay,
 }: {
   feed: Feed;
   push: PushState;
@@ -1181,6 +1227,7 @@ function HomeView({
   onAck: (id: string) => Promise<boolean>;
   onRequests: (count: number) => void;
   onManage: (view: ManageView) => void;
+  onPlay: () => void;
 }) {
   return (
     <>
@@ -1206,7 +1253,7 @@ function HomeView({
         </div>
       )}
 
-      <FestiveCard />
+      <FestiveCard onPlay={onPlay} />
 
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 

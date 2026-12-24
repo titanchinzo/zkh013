@@ -34,8 +34,11 @@ export type BuiltInSongId = keyof typeof BUILT_IN_SONGS;
 /** Админы «Дуугүй» сонголт */
 export const NO_SONG = "none";
 
-/** Админы сонголт: баяр бүрийн дуу (null — дуугүй; сонгоогүй бол анхных нь), харуулахгүй баярууд */
-export type FestiveSettings = { songs: Partial<Record<HolidayId, Song | null>>; hidden: HolidayId[] };
+/**
+ * Админы сонголт: баяр бүрийн дуу (null — дуугүй; сонгоогүй бол анхных нь), харуулахгүй баярууд; gameOff — шинэ жилийн «Цасны
+ * тулаан» тоглоомыг хаасан
+ */
+export type FestiveSettings = { songs: Partial<Record<HolidayId, Song | null>>; hidden: HolidayId[]; gameOff?: boolean };
 
 type Holiday = {
   id: HolidayId;
@@ -305,39 +308,61 @@ export type Festive = {
   song: Song | null;
 };
 
-/**
- * Тухайн үед харагдах баяр, байхгүй бол null. Хугацаа нь давхцвал: өнөөдөр тохиож буй баяр → хамгийн ойрын айсуй баяр →
- * саяхан өнгөрсөн баяр. settings — админы сонголт (өгөхгүй бол бүх баяр анхны дуутайгаа).
- */
-export function festiveOn(now = Date.now(), settings?: FestiveSettings): Festive | null {
+type Match = { rank: number; holiday: Holiday; year: number; left: number };
+
+/** Баяр энэ үед харагдах бол; rank бага нь давамгайлна: өнөөдөр тохиож буй → айсуй (ойр нь) → саяхан өнгөрсөн */
+function matchOf(holiday: Holiday, now: number): Match | null {
   const today = ubDay(now);
   const thisYear = ubYear(now);
-  let best: { rank: number; holiday: Holiday; year: number; left: number } | null = null;
-  for (const holiday of HOLIDAYS) {
-    if (settings?.hidden.includes(holiday.id)) continue;
-    for (const year of [thisYear, thisYear + 1]) {
-      const first = holiday.first(year);
-      if (first === null) continue;
-      const left = first - today;
-      const passed = today - (first + holiday.days - 1);
-      if (left > holiday.before || passed > holiday.after) continue;
-      const rank = left > 0 ? 1000 + left : passed > 0 ? 2000 + passed : 0;
-      if (!best || rank < best.rank) best = { rank, holiday, year, left };
-    }
+  let best: Match | null = null;
+  for (const year of [thisYear, thisYear + 1]) {
+    const first = holiday.first(year);
+    if (first === null) continue;
+    const left = first - today;
+    const passed = today - (first + holiday.days - 1);
+    if (left > holiday.before || passed > holiday.after) continue;
+    const rank = left > 0 ? 1000 + left : passed > 0 ? 2000 + passed : 0;
+    if (!best || rank < best.rank) best = { rank, holiday, year, left };
   }
-  if (!best) return null;
-  const { holiday, year, left } = best;
+  return best;
+}
+
+function describe({ rank, holiday, year, left }: Match, settings?: FestiveSettings): Festive {
   const { title, text } = holiday;
   const chosen = settings?.songs[holiday.id];
   return {
     id: holiday.id,
     year,
     left: Math.max(0, left),
-    today: best.rank === 0,
+    today: rank === 0,
     title: left > 1 ? title.before(left, year) : left === 1 ? title.eve(year) : title.day(year),
     text: left > 0 ? text.before(year) : text.day(year),
     song: chosen !== undefined ? chosen : holiday.song ? BUILT_IN_SONGS[holiday.song] : null,
   };
+}
+
+/**
+ * Тухайн үед харагдах баяр, байхгүй бол null. Хугацаа нь давхцвал: өнөөдөр тохиож буй баяр → хамгийн ойрын айсуй баяр →
+ * саяхан өнгөрсөн баяр. settings — админы сонголт (өгөхгүй бол бүх баяр анхны дуутайгаа).
+ */
+export function festiveOn(now = Date.now(), settings?: FestiveSettings): Festive | null {
+  let best: Match | null = null;
+  for (const holiday of HOLIDAYS) {
+    if (settings?.hidden.includes(holiday.id)) continue;
+    const match = matchOf(holiday, now);
+    if (match && (!best || match.rank < best.rank)) best = match;
+  }
+  return best && describe(best, settings);
+}
+
+/**
+ * «Цасны тулаан» тоглоом нээлттэй бол шинэ жил хүртэлх хоног, мэндчилгээ (дарахад тоглоом нээгдэнэ), үгүй бол null. 12/15 – 1/15;
+ * Тусгаар тогтнол, Үндсэн хуулийн өдрийн төрх түр давамгайлсан өдрүүдэд ч.
+ */
+export function snowGameOn(now = Date.now(), settings?: FestiveSettings): Festive | null {
+  if (settings?.gameOff || settings?.hidden.includes("shine-jil")) return null;
+  const match = matchOf(HOLIDAYS.find((h) => h.id === "shine-jil")!, now);
+  return match && describe(match, settings);
 }
 
 /** Бүх баяр: id → админ сонгоогүй үед тоглох дуу (байхгүй бол null) */

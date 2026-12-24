@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Camera, MapPin } from "lucide-react";
 import type { Photo } from "@/components/festive/themes";
 import { canOptimizeImage } from "@/lib/images";
+import { cn } from "@/lib/utils";
 
 export type HeroSlide = {
   src: string;
@@ -24,9 +25,11 @@ type Props = {
   newsLabel?: string;
   // Монгол бичгийн горимд мэдээний гарчиг баруун талд босоо харагдана
   vertical?: boolean;
+  // Доод ирмэгт баярын хөдөлгөөнт зураг (өндөр нь --scene) байгаа: голд нь багтахгүй дэлгэцэнд цэгүүд дээр нь гарна
+  scene?: boolean;
 };
 
-export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = false }: Props) {
+export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = false, scene = false }: Props) {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -70,11 +73,19 @@ export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = fal
       )}
 
       {slides.length > 1 && (
-        <div className="absolute bottom-8 left-0 right-0 z-30 flex flex-col items-center gap-3 px-4">
+        <div
+          className={cn(
+            "absolute bottom-8 left-1/2 z-30 flex w-full -translate-x-1/2 flex-col items-center gap-3 px-4",
+            scene && "md:max-lg:bottom-[calc(var(--scene)+0.75rem)] lg:bottom-4 lg:w-fit lg:gap-2 lg:rounded-xl lg:bg-black/65 lg:py-2.5"
+          )}
+        >
           {!vertical && current?.newsTitle && current.newsHref && (
             <Link
               href={current.newsHref}
-              className="max-w-xl truncate px-3 py-1 text-sm text-white bg-black/50 border border-primary/40 hover:border-primary transition-colors"
+              className={cn(
+                "max-w-xl truncate px-3 py-1 text-sm text-white bg-black/50 border border-primary/40 hover:border-primary transition-colors",
+                scene && "lg:max-w-[min(36rem,38vw)]"
+              )}
             >
               <span className="text-primary font-semibold mr-2">{newsLabel}</span>
               {current.newsTitle}
