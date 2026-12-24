@@ -7,7 +7,7 @@ import { MessagesPanel } from "@/components/messages-panel";
 import { MESSAGES_TAG } from "@/lib/contact";
 import { closeNotifications } from "@/lib/notifications";
 
-// Утсан дээрх апп (хүний нөөц, нийтлэгч): сайтын «Холбоо барих»-аар ирсэн зурвас. Шинэ зурвас ирэхэд мэдэгдэл очиж
+// Утсан дээрх апп (админ, хүний нөөц, нийтлэгч): сайтын «Холбоо барих»-аар ирсэн зурвас. Шинэ зурвас ирэхэд мэдэгдэл очиж
 // (lib/message-notify.ts), дарахад энэ дэлгэц нээгдэнэ (/app?inbox=1).
 
 /** «Нүүр» дээрх мөр — уншаагүй зурвас байвал тодорно */

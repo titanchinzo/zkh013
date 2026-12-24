@@ -98,5 +98,5 @@ export const hrStaffIds = (except?: string) => staffWithApp(isHrRole, except);
 /** Мэдээ хянах эрхтэй хүмүүс: хянагч, админ */
 export const newsReviewerIds = (except?: string) => staffWithApp(canReview, except);
 
-/** Сайтаар ирсэн зурвасыг хариуцдаг хүмүүс: хүний нөөц, нийтлэгч */
+/** Сайтаар ирсэн зурвасыг хариуцдаг хүмүүс: админ, хүний нөөц, нийтлэгч */
 export const messageStaffIds = () => staffWithApp(handlesMessages);

@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   }
 
   await ContactMessage.create({ ...data, sender });
-  // Хүний нөөц, нийтлэгчийн утсанд — илгээсэн хүнийг хүлээлгэхгүй
+  // Админ, хүний нөөц, нийтлэгчийн утсанд — илгээсэн хүнийг хүлээлгэхгүй
   after(() => notifyContactMessage(data, total));
   return NextResponse.json({ ok: true });
 }

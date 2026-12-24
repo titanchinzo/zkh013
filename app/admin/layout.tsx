@@ -38,7 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           { href: "/admin/bus", label: "Автобус" },
         ]
       : []),
-    // Сайтын «Холбоо барих»-аар ирсэн зурвас — хүний нөөц, нийтлэгч
+    // Сайтын «Холбоо барих»-аар ирсэн зурвас — админ, хүний нөөц, нийтлэгч
     ...(handlesMessages(role) ? [{ href: "/admin/messages", label: "Ирсэн зурвас" }] : []),
     ...(role === "admin"
       ? [

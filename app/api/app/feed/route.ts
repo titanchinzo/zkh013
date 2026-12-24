@@ -107,7 +107,7 @@ export async function GET() {
     training: { latestAt: training?.createdAt ?? null },
     // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
     ...(isHrRole(news.role) ? { requests: await Device.countDocuments({ status: "pending" }) } : {}),
-    // Сайтаар ирсэн, уншаагүй зурвасын тоо — зөвхөн хариуцдаг хүнд: хүний нөөц, нийтлэгч (бусдад байхгүй)
+    // Сайтаар ирсэн, уншаагүй зурвасын тоо — зөвхөн хариуцдаг хүнд: админ, хүний нөөц, нийтлэгч (бусдад байхгүй)
     ...(handlesMessages(news.role) ? { messages: await ContactMessage.countDocuments({ read: false }) } : {}),
     nextDuty: next?.date ?? null,
     alerts: alerts.map((a) => ({
