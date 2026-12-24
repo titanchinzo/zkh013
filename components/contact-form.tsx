@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { Input, Textarea } from "@/components/ui/input";
-import { CONTACT_LIMITS } from "@/lib/contact";
+import { CONTACT_LIMITS, contactPhone } from "@/lib/contact";
 import { cn } from "@/lib/utils";
 
 export type ContactLabels = {
   name: string;
   email: string;
+  phone: string;
   subject: string;
   message: string;
   namePlaceholder: string;
@@ -51,6 +52,22 @@ export function ContactForm({ labels, vertical }: { labels: ContactLabels; verti
     {
       label: labels.email,
       control: <Input type="email" name="email" maxLength={CONTACT_LIMITS.email} placeholder="your@email.com" required />,
+    },
+    {
+      label: labels.phone,
+      control: (
+        // Буруу дугаартай бол хөтөч илгээхгүй, талбар дээр нь хэлнэ
+        <Input
+          type="tel"
+          name="phone"
+          autoComplete="tel"
+          maxLength={CONTACT_LIMITS.phone}
+          placeholder="9911 2233"
+          onChange={(e) =>
+            e.currentTarget.setCustomValidity(contactPhone(e.currentTarget.value) === null ? "Утасны дугаараа 8 оронтой бичнэ үү" : "")
+          }
+        />
+      ),
     },
     {
       label: labels.subject,

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Mail, Phone } from "lucide-react";
 import { onAppMessage } from "@/lib/desktop-client";
-import { formatDateTime, toUbInput, todayUb } from "@/lib/hr";
+import { formatDateTime, formatPhone, toUbInput, todayUb } from "@/lib/hr";
 import { usePolling } from "@/lib/use-polling";
 
 // Ирсэн зурвас: сайтын «Холбоо барих» маягтаар иргэдийн илгээсэн зурвасыг унших, «Уншсан» болгох, устгах.
@@ -12,6 +13,8 @@ type Message = {
   _id: string;
   name: string;
   email: string;
+  // Үлдээсэн бол; 2026-12-24-нөөс өмнөх зурваст байхгүй
+  phone?: string;
   subject: string;
   message: string;
   read: boolean;
@@ -19,6 +22,8 @@ type Message = {
 };
 
 const smallButton = "h-9 rounded-md border px-4 text-xs font-semibold disabled:opacity-50";
+const replyLink =
+  "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-semibold text-primary hover:bg-muted active:bg-muted";
 
 /** Ирсэн цаг — өмнөх оных бол онтой нь (зурвас өөрөө устдаггүй) */
 function receivedAt(iso: string) {
@@ -91,13 +96,21 @@ export function MessagesPanel({ onLoad }: { onLoad?: (unread: number) => void })
                 </p>
                 <p className="text-xs text-muted-foreground">{receivedAt(m.createdAt)}</p>
               </div>
-              <p className="text-sm text-muted-foreground">
-                {m.name} ·{" "}
-                <a href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} className="text-primary hover:underline">
+              <p className="text-sm text-muted-foreground">{m.name}</p>
+              <p className="whitespace-pre-line text-sm text-foreground">{m.message}</p>
+              {/* Хариулах: залгах, и-мэйл бичих */}
+              <div className="flex flex-wrap gap-2">
+                {m.phone && (
+                  <a href={`tel:${m.phone}`} className={replyLink}>
+                    <Phone className="size-3.5 shrink-0" aria-label="Залгах" />
+                    {formatPhone(m.phone)}
+                  </a>
+                )}
+                <a href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} className={replyLink}>
+                  <Mail className="size-3.5 shrink-0" aria-label="И-мэйл бичих" />
                   {m.email}
                 </a>
-              </p>
-              <p className="whitespace-pre-line text-sm text-foreground">{m.message}</p>
+              </div>
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={() => setRead(m, !m.read)}

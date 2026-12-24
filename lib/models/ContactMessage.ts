@@ -5,6 +5,8 @@ const ContactMessageSchema = new Schema(
   {
     name: { type: String, required: true, maxlength: CONTACT_LIMITS.name },
     email: { type: String, required: true, maxlength: CONTACT_LIMITS.email },
+    // Заавал биш — үлдээсэн бол залгаж хариулна (contactPhone-оор цэгцэлсэн)
+    phone: { type: String, default: "", maxlength: CONTACT_LIMITS.phone },
     subject: { type: String, required: true, maxlength: CONTACT_LIMITS.subject },
     message: { type: String, required: true, maxlength: CONTACT_LIMITS.message },
     read: { type: Boolean, default: false },

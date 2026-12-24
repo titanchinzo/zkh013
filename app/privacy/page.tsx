@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0a0f0a" };
 
-const UPDATED = "2026-12-15";
+const UPDATED = "2026-12-24";
 
 export default function PrivacyPage() {
   return (
@@ -54,6 +54,10 @@ export default function PrivacyPage() {
             <li>
               <span className="text-foreground">Чат:</span> алба хаагчид хоорондын зурвас, файл нь төхөөрөмж дээр
               төгсгөлөөс төгсгөл хүртэл шифрлэгдэнэ — сервер агуулгыг нь уншиж чадахгүй.
+            </li>
+            <li>
+              <span className="text-foreground">Сайтын «Холбоо барих»:</span> таны бичсэн нэр, и-мэйл, утасны дугаар
+              (заавал биш), зурвас — зөвхөн танд хариу өгөхөд. Үүнийг хариуцсан алба хаагчид л уншина.
             </li>
           </ul>
         </section>

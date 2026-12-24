@@ -20,6 +20,7 @@ export async function Contact() {
   const labels = {
     name: t("Нэр"),
     email: t("И-мэйл"),
+    phone: t("Утасны дугаар (заавал биш)"),
     subject: t("Гарчиг"),
     message: t("Мессеж"),
     namePlaceholder: t("Таны нэр"),

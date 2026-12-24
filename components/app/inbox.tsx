@@ -47,8 +47,8 @@ export function InboxScreen({ onBack, onUnread }: { onBack: () => void; onUnread
   return (
     <Screen title="Ирсэн зурвас" onBack={onBack}>
       <p className="text-xs text-muted-foreground">
-        Сайтын «Холбоо барих»-аар ирсэн зурвас. Хариуг и-мэйлээр бичнэ. Нэг хүн «Уншсан» болгоход хариуцсан бүх хүнд
-        уншсан гэж харагдана.
+        Сайтын «Холбоо барих»-аар ирсэн зурвас. Хариуг утас (үлдээсэн бол), и-мэйл дээр нь дарж өгнө. Нэг хүн «Уншсан»
+        болгоход хариуцсан бүх хүнд уншсан гэж харагдана.
       </p>
       <MessagesPanel onLoad={onLoad} />
     </Screen>

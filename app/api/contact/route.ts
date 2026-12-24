@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse, after } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import ContactMessage from "@/lib/models/ContactMessage";
-import { CONTACT_LIMITS } from "@/lib/contact";
+import { CONTACT_LIMITS, contactPhone } from "@/lib/contact";
 import { notifyContactMessage } from "@/lib/message-notify";
 
 // Спам, хэт олон/урт зурвасаар өгөгдлийн санг дүүргэхээс сэргийлэх хязгаар (сүүлийн 1 цагт)
@@ -27,7 +27,8 @@ export async function POST(req: NextRequest) {
     data[field] = typeof value === "string" ? value.trim() : "";
   }
 
-  if (FIELDS.some((field) => !data[field])) {
+  // Утас заавал биш
+  if (FIELDS.some((field) => field !== "phone" && !data[field])) {
     return NextResponse.json({ error: "Бүх талбарыг бөглөнө үү" }, { status: 400 });
   }
   if (FIELDS.some((field) => data[field].length > CONTACT_LIMITS[field])) {
@@ -36,6 +37,9 @@ export async function POST(req: NextRequest) {
   if (!EMAIL_PATTERN.test(data.email)) {
     return NextResponse.json({ error: "И-мэйл хаяг буруу байна" }, { status: 400 });
   }
+  const phone = contactPhone(data.phone);
+  if (phone === null) return NextResponse.json({ error: "Утасны дугаар буруу байна" }, { status: 400 });
+  data.phone = phone;
   // Хүнд харагдахгүй "website" талбарыг зөвхөн бот бөглөнө — амжилттай мэт хариулаад хадгалахгүй
   if (body?.website) return NextResponse.json({ ok: true });
 
