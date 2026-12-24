@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import ContactMessage from "@/lib/models/ContactMessage";
 import { CONTACT_LIMITS } from "@/lib/contact";
+import { notifyContactMessage } from "@/lib/message-notify";
 
 // Спам, хэт олон/урт зурвасаар өгөгдлийн санг дүүргэхээс сэргийлэх хязгаар (сүүлийн 1 цагт)
 const PER_IP_PER_HOUR = 5;
@@ -50,5 +51,7 @@ export async function POST(req: NextRequest) {
   }
 
   await ContactMessage.create({ ...data, sender });
+  // Хүний нөөц, нийтлэгчийн утсанд — илгээсэн хүнийг хүлээлгэхгүй
+  after(() => notifyContactMessage(data, total));
   return NextResponse.json({ ok: true });
 }

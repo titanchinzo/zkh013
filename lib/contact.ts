@@ -9,3 +9,6 @@ export const CONTACT = {
 
 // Холбоо барих формын талбар бүрийн дээд урт (формын maxLength, API, өгөгдлийн сан бүгд ашиглана)
 export const CONTACT_LIMITS = { name: 100, email: 200, subject: 200, message: 5000 } as const;
+
+// Ирсэн зурвасын мэдэгдлийн tag: утсан дээр үргэлж ганц мэдэгдэл байна, апп дээр зурвасуудаа нээхэд хаагдана
+export const MESSAGES_TAG = "contact-messages";

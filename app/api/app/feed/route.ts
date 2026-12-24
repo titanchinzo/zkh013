@@ -5,7 +5,8 @@ import { visibleNow } from "@/lib/alerts";
 import { userRole } from "@/lib/actor";
 import News from "@/lib/models/News";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
-import { canReview, isHrRole } from "@/lib/roles";
+import { canReview, handlesMessages, isHrRole } from "@/lib/roles";
+import ContactMessage from "@/lib/models/ContactMessage";
 import Device from "@/lib/models/Device";
 
 async function newsBadge(userId: string) {
@@ -106,6 +107,8 @@ export async function GET() {
     training: { latestAt: training?.createdAt ?? null },
     // Шийдвэр хүлээж буй утасны хүсэлтийн тоо — зөвхөн хүний нөөц, админд (бусдад байхгүй)
     ...(isHrRole(news.role) ? { requests: await Device.countDocuments({ status: "pending" }) } : {}),
+    // Сайтаар ирсэн, уншаагүй зурвасын тоо — зөвхөн хариуцдаг хүнд: хүний нөөц, нийтлэгч (бусдад байхгүй)
+    ...(handlesMessages(news.role) ? { messages: await ContactMessage.countDocuments({ read: false }) } : {}),
     nextDuty: next?.date ?? null,
     alerts: alerts.map((a) => ({
       id: String(a._id),

@@ -5,7 +5,7 @@ import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getApprovedDevice } from "@/lib/device";
 import { personnelLabel } from "@/lib/hr";
-import { canReview, isHrRole, isRole, resolveRole, type Role } from "@/lib/roles";
+import { canReview, handlesMessages, isHrRole, isRole, resolveRole, type Role } from "@/lib/roles";
 import { hasAhmadFlag } from "@/lib/ahmad";
 
 // Хүсэлт илгээсэн хүн — сайтад нэвтэрсэн (Clerk) эсвэл хүний нөөцийн зөвшөөрсөн утсан дээрх апп.
@@ -85,16 +85,18 @@ async function staffRoles(): Promise<Map<string, Role>> {
   return ids;
 }
 
-/** Хүний нөөцийн эрхтэй (хүний нөөц, админ), утсаа бүртгүүлсэн хүмүүс — except-ийг хасна */
-export async function hrStaffIds(except?: string): Promise<string[]> {
+/** Эрх нь can-д таарсан, утсаа бүртгүүлсэн хүмүүс — except-ийг хасна */
+async function staffWithApp(can: (role: Role) => boolean, except?: string): Promise<string[]> {
   await connectToDatabase();
   const [staff, withApp] = await Promise.all([staffRoles(), Device.distinct("userId", { status: "approved" })]);
-  return (withApp as string[]).filter((id) => id !== except && isHrRole(staff.get(id) ?? null));
+  return (withApp as string[]).filter((id) => id !== except && can(staff.get(id) ?? null));
 }
 
-/** Мэдээ хянах эрхтэй (хянагч, админ), утсаа бүртгүүлсэн хүмүүс — except-ийг хасна */
-export async function newsReviewerIds(except?: string): Promise<string[]> {
-  await connectToDatabase();
-  const [staff, withApp] = await Promise.all([staffRoles(), Device.distinct("userId", { status: "approved" })]);
-  return (withApp as string[]).filter((id) => id !== except && canReview(staff.get(id) ?? null));
-}
+/** Хүний нөөцийн эрхтэй хүмүүс: хүний нөөц, админ */
+export const hrStaffIds = (except?: string) => staffWithApp(isHrRole, except);
+
+/** Мэдээ хянах эрхтэй хүмүүс: хянагч, админ */
+export const newsReviewerIds = (except?: string) => staffWithApp(canReview, except);
+
+/** Сайтаар ирсэн зурвасыг хариуцдаг хүмүүс: хүний нөөц, нийтлэгч */
+export const messageStaffIds = () => staffWithApp(handlesMessages);
