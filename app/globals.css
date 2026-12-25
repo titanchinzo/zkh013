@@ -37,6 +37,9 @@ body {
 /* in-app:… — сайт утсан дээрх аппын «Сайт» хэсэгт (iframe) нээгдсэн үед: <html data-in-app> (lib/in-app.ts) */
 @custom-variant in-app (&:where([data-in-app], [data-in-app] *));
 
+/* short:… — намхан дэлгэцтэй зөөврийн компьютер (1366×768-ын хөтчийн цонх ~650px): баярын өдрүүдэд hero-г шахна */
+@custom-variant short (@media (width >= 64rem) and (height < 46.25rem));
+
 /* desktop:… — компьютерийн аппын (Electron) цонхонд: <html data-desktop-app> (lib/in-app.ts). Зүүн талын цэс, өргөн
    агуулга; desktop-wide:… — цонх өргөн бол чатын жагсаалт, яриа зэрэгцэнэ (lib/use-desktop-layout.ts-тэй ижил хэмжээ) */
 @custom-variant desktop (&:where([data-desktop-app], [data-desktop-app] *));

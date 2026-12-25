@@ -2,10 +2,11 @@ import { HEIGHT, place, type Env, type Placed, type Scene } from "@/components/f
 
 /** Үзэгдлийг canvas дээр зурна: хөдлөхгүй хэсгийг хэмжээ өөрчлөгдөхөд нэг удаа, үлдсэнийг кадр бүрд */
 export class Painter {
-  // Хөдлөхгүй гурван давхар: тэнгэр, газар, тоглолтын эд зүйлс — хооронд нь хөдлөх зүйлс орно
+  // Хөдлөхгүй дөрвөн давхар: тэнгэр, газар, тоглолтын эд зүйлс, хүмүүсийн урдуур гарах зүйлс — хооронд нь хөдлөх зүйлс орно
   private heaven = document.createElement("canvas");
   private ground = document.createElement("canvas");
   private props = document.createElement("canvas");
+  private near = document.createElement("canvas");
   private placed: Placed[] = [];
   /** Нэгжээр: өргөн; px — нэг нэгж хэдэн пиксел */
   private w = 0;
@@ -18,12 +19,18 @@ export class Painter {
     const unit = height / HEIGHT;
     this.w = width / unit;
     this.px = unit * dpr;
-    for (const canvas of [this.canvas, this.heaven, this.ground, this.props]) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-    }
     this.placed = place(this.scene.acts, this.w, Math.max(hole / unit, (this.env.card && this.scene.middle) || 0));
+    for (const canvas of [this.canvas, this.heaven, this.ground, this.props, this.near]) {
+      // Хэрэггүй давхар санах ой эзлэхгүй
+      const used = canvas !== this.near || this.covered();
+      canvas.width = used ? Math.round(width * dpr) : 1;
+      canvas.height = used ? Math.round(height * dpr) : 1;
+    }
     this.base();
+  }
+
+  private covered() {
+    return this.placed.some(({ act }) => act.over);
   }
 
   /** Далбааны зураг ачаалагдсаны дараа ч дуудна */
@@ -40,6 +47,9 @@ export class Painter {
     scene.ground(clean(this.ground), w, env);
     const c = clean(this.props);
     this.acts(c, (act, side) => act.still?.(c, env, side));
+    if (!this.covered()) return;
+    const top = clean(this.near);
+    this.acts(top, (act, side) => act.over?.(top, env, side));
   }
 
   private acts(c: CanvasRenderingContext2D, draw: (act: Placed["act"], side: 1 | -1) => void) {
@@ -68,6 +78,7 @@ export class Painter {
     scene.mid?.(c, w, t, env);
     layer(this.props);
     this.acts(c, (act, side) => act.live?.(c, t, env, side));
+    if (this.covered()) layer(this.near);
     scene.front?.(c, w, t, env);
   }
 }

@@ -1,9 +1,9 @@
 import type { Side } from "@/lib/snow/sim";
 import { dot, heart, star, type Ctx } from "@/components/festive/scene/pen";
-import { arm, head, legs, torso, type Look, type Stance } from "@/components/festive/scene/people";
+import { arm, head, legs, torso, type Look, type Stance } from "@/components/snow/body";
 
-// «Цасны тулаан»-ы хүүхдүүд: дээл, үстэй малгайтай. Биеийн хэсгүүдийг баярын зурагтай хуваалцана (festive/scene/people.ts),
-// шидэх, оногдох, «сахиусан тэнгэр» зурах хөдөлгөөн нь энд. Хэмжээ: хүүхдийн өндөр 100 нэгж, (0, 0) — хоёр хөлийнх нь дунд газар.
+// «Цасны тулаан»-ы хүүхдүүд: дээл, үстэй малгайтай (биеийн хэсгүүд нь body.ts); шидэх, оногдох, «сахиусан тэнгэр» зурах хөдөлгөөн
+// нь энд. Хэмжээ: хүүхдийн өндөр 100 нэгж, (0, 0) — хоёр хөлийнх нь дунд газар.
 
 /** back — ар нь харагдана; sit — суусан (цас оногдсон) */
 export type Pose = Stance & {
@@ -23,7 +23,7 @@ export type Pose = Stance & {
 };
 
 const kid = (main: string, dark: string, trim: string, sash: string, crown: "dome" | "peak" | "knit", hat: string, fur: string, furDark: string, skin: string, braids = false): Look => ({
-  wear: "deel", skin, hand: trim, main, dark, trim, sash, fur, furDark, hat: { kind: crown, color: hat }, hair: braids ? { kind: "braids", color: "#33211c" } : undefined,
+  skin, hand: trim, main, dark, trim, sash, fur, furDark, hat: { kind: crown, color: hat }, braids: braids ? "#33211c" : undefined,
 });
 
 const LOOKS: [Look[], Look[]] = [
@@ -76,7 +76,7 @@ export function drawKid(c: Ctx, side: Side, index: number, p: Pose) {
       c.fill();
       c.restore();
     }
-  } else if (p.sit < 0.5 || p.back) legs(c, look, p);
+  } else if (p.sit < 0.5 || p.back) legs(c, p);
 
   // Хараад зогссон тал руугаа шидэх гар: урдаас харахад зураг дээр зүүн талд, араас баруун талд (хүний баруун гар)
   const throwing = p.back ? 1 : p.turn > 0 ? -1 : p.turn < 0 ? 1 : -1;
@@ -101,7 +101,7 @@ export function drawKid(c: Ctx, side: Side, index: number, p: Pose) {
   if (p.sit >= 0.5 && p.angel < 0.5 && !p.back) {
     c.save();
     c.translate(0, -p.sit * 13);
-    legs(c, look, p);
+    legs(c, p);
     c.restore();
   }
   const smile = p.cheer || p.angel > 0.5;

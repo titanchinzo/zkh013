@@ -1,30 +1,33 @@
 import { drawEagle, orbit } from "@/components/festive/scene/animals";
 import { CAST } from "@/components/festive/scene/cast";
-import { at, dot, during, fade, line, loop, mix, poly, pulse, rand, TAU, type Ctx } from "@/components/festive/scene/pen";
-import type { Look } from "@/components/festive/scene/people";
+import { blend, blink, cheering, fist, hop, idle, mirror, play, toward, waving } from "@/components/festive/scene/moves";
+import { at, clamp, curve, dot, during, fade, line, loop, mix, poly, pulse, rand, TAU, type Ctx, type Pt } from "@/components/festive/scene/pen";
+import { grip, type Look, type Pose } from "@/components/festive/scene/people";
 import { balloon, banner, blossom, cloud, flag, ger, grass, note, pole, tree, twinkle } from "@/components/festive/scene/props";
-import { blink, GROUND, HEIGHT, meadow, mountains, person, sky, stars, stream, type Scene } from "@/components/festive/scene/scene";
+import { GROUND, HEIGHT, K, meadow, mountains, person, sky, stars, stream, type Scene } from "@/components/festive/scene/scene";
 import { gallop } from "@/components/festive/scene/winter";
 
 // Зуны баярууд: Эх үрсийн баяр, Наадам, Залуучуудын өдөр.
 
+const SHADE = "rgba(20,50,40,.24)";
+
 /** Салхинд найгах өвс, цэцэг */
 function flowers(c: Ctx, w: number, green = "#4d9a4a") {
   for (let i = 0, x = 4; x < w; i++, x += 15 + rand(i) * 18) {
-    if (i % 3) grass(c, x, 108 + rand(i + 2) * 8, 7, green);
-    else blossom(c, x, 107 + rand(i + 5) * 9, 2.7, ["#ffffff", "#ffd34d", "#ff9ec4", "#8fd3ff"][(i / 3) % 4 | 0], "#f2a03d");
+    if (i % 3) grass(c, x, 108 + rand(i + 2) * 8, 6, green);
+    else blossom(c, x, 107 + rand(i + 5) * 9, 2.2, ["#ffffff", "#ffd34d", "#ff9ec4", "#8fd3ff"][(i / 3) % 4 | 0], "#f2a03d");
   }
 }
 
-// ================= Эх үрсийн баяр — бөмбөлөг, цаасан шувуу, савангийн хөөс, дүүжин даажин, солонго =================
+// ================= Эх үрсийн баяр — бөмбөлөг, цаасан шувуу, савангийн хөөс, дүүжин даажин, дээс, солонго =================
 
-const BUNCH = [[-9, -58, "#ff5d6c"], [7, -66, "#ffd23f"], [20, -55, "#4aa8f0"], [3, -48, "#7de38b"]] as const;
+const BUNCH = [[-10, -40, "#ff5d6c"], [6, -47, "#ffd23f"], [17, -36, "#4aa8f0"], [2, -30, "#7de38b"]] as const;
 
 function bubble(c: Ctx, x: number, y: number, r: number, a: number) {
   c.globalAlpha = a;
   c.fillStyle = "rgba(255,255,255,.2)";
   dot(c, x, y, r);
-  c.lineWidth = 0.9;
+  c.lineWidth = 0.7;
   c.strokeStyle = "rgba(255,255,255,.95)";
   c.stroke();
   c.strokeStyle = "rgba(255,150,220,.8)";
@@ -36,8 +39,69 @@ function bubble(c: Ctx, x: number, y: number, r: number, a: number) {
   c.globalAlpha = 1;
 }
 
+/** Цаасан шувуу: (x, y) — голд нь */
+function kite(c: Ctx, x: number, y: number, t: number) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(0.5 + Math.sin(t * 1.7) * 0.16);
+  for (const [points, color] of [[[[0, -13], [9.6, 0], [0, 0]], "#ff5d6c"], [[[0, -13], [-9.6, 0], [0, 0]], "#ffd23f"], [[[9.6, 0], [0, 15], [0, 0]], "#4aa8f0"], [[[-9.6, 0], [0, 15], [0, 0]], "#ff9d3c"]] as const) {
+    c.fillStyle = color;
+    poly(c, points);
+  }
+  for (let i = 1; i < 6; i++) {
+    const [px, py] = [Math.sin(t * 5 - i) * 2.2, 15 + i * 4.8];
+    c.fillStyle = ["#ff5d6c", "#4aa8f0", "#ffd23f"][i % 3];
+    poly(c, [[px - 2.6, py - 1.4], [px + 2.6, py + 1.4], [px + 2.6, py - 1.4], [px - 2.6, py + 1.4]]);
+  }
+  c.restore();
+}
+
+/** Дүүжин даажин: доор буусан нь газраас түлхэж, нөгөө нь дээр гарна */
+function seesaw(c: Ctx, t: number) {
+  const s = Math.sin(t * 2.1);
+  const tilt = Math.sign(s) * Math.abs(s) ** 0.8 * 0.3;
+  const [px, py] = [0, 84];
+  const end = (d: number, up = 0): Pt => [px + Math.cos(tilt) * d + Math.sin(tilt) * up, py + Math.sin(tilt) * d - Math.cos(tilt) * up];
+  line(c, "#2f86cf", 4.4, end(-48), end(48));
+  line(c, "#8fd3ff", 1.2, end(-48, 1.2), end(48, 1.2));
+  for (const [side, look, i] of [[-1, CAST.childGreen, 0], [1, CAST.childPink, 1]] as const) {
+    const [x, y] = end(side * 40, 2.4);
+    const [hx, hy] = end(side * 29, 12);
+    line(c, "#e23b45", 1.8, end(side * 29), [hx, hy]);
+    const high = side * tilt < 0 ? 1 : 0;
+    const p: Pose = { turn: 0.86, seat: (GROUND + 1 - y) / K - 2, bow: 0.1 - side * tilt * 0.5, smile: high > 0 || i === 0, open: true, blink: blink(t, i), hold: [fist, fist], grab: [[Math.abs(x - hx) / K - 3, (hy - GROUND - 1) / K, 4], [Math.abs(x - hx) / K - 3, (hy - GROUND - 1) / K, -4]], feet: [[0.02, 0.2, 0, 0.2], [0.02, 0.26, 0, 0.2]] };
+    person(c, look, x, GROUND + 1, K, side < 0 ? p : mirror(p), "rgba(0,0,0,0)");
+    line(c, "#e23b45", 1.8, [hx, hy], end(side * 29, 7));
+  }
+}
+
+/** Дээсээр үсрэгч охин: дээс нь хөлийнх нь доогуур, толгой дээгүүр эргэнэ */
+function skipping(c: Ctx, t: number) {
+  const seconds = 0.72;
+  const y = GROUND + 1;
+  const turn = (loop(t / seconds, 1) - 0.55) * TAU;
+  const spin = Math.sin(turn) * 0.06;
+  const p: Pose = { ...hop(t, seconds, 8), arms: [[0.5, -0.6 + spin, 0.3], [0.5, -0.6 + spin, 0.3]], hold: [fist, fist], smile: true, blink: blink(t, 5), tilt: Math.sin(t * 1.3) * 0.05 };
+  const [a, b] = [grip(CAST.childPurple, p, 0), grip(CAST.childPurple, p, 1)];
+  const rope = () => {
+    const far = Math.cos(turn) > 0 ? Math.cos(turn) * 36 : Math.cos(turn) * 58;
+    at(c, 0, y, K, () => {
+      c.strokeStyle = "#e2404a";
+      c.lineWidth = 1.5;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(...a);
+      c.bezierCurveTo(a[0] - 7, a[1] + far * 1.34, b[0] + 7, b[1] + far * 1.34, ...b);
+      c.stroke();
+    });
+  };
+  if (Math.sin(turn) < 0) rope();
+  person(c, CAST.childPurple, 0, y, K, p, SHADE);
+  if (Math.sin(turn) >= 0) rope();
+}
+
 export const ehUres: Scene = {
-  pose: 1.9,
+  pose: 2.5,
   sky: (c, w) => {
     sky(c, w, "#2f93ec", "#8fd3fb", "#e9fbff");
     // Солонго
@@ -62,123 +126,175 @@ export const ehUres: Scene = {
     flowers(c, w);
   },
   acts: [
-    // Цаасан шувуу хөөргөсөн хүү
+    // Цаасан шувуу хөөргөсөн хүү: утсаа татаж, сулруулна
     {
-      w: 100,
+      w: 54,
       rank: 3,
       live: (c, t) => {
-        const [kx, ky] = [26 + Math.sin(t * 0.9) * 9, 22 + Math.sin(t * 1.7) * 6];
-        const pull = Math.sin(t * 1.7) * 0.2;
-        c.strokeStyle = "rgba(255,255,255,.85)";
-        c.lineWidth = 0.8;
+        const [kx, ky] = [16 + Math.sin(t * 0.9) * 7, 20 + Math.sin(t * 1.7) * 5];
+        const pull = Math.sin(t * 1.7);
+        const [x, y] = [-13, GROUND + 1];
+        const p: Pose = { ...idle(t, 3), turn: 0.62, nod: -0.34, bow: -0.06 - pull * 0.03, arms: [[-0.08, -0.12 + pull * 0.12, 0.6], [-0.08, -0.34 - pull * 0.12, 0.5]], hold: [fist, fist], feet: [[0.05, -0.12, 0], [0.05, 0.12, 0]], smile: true };
+        const [hx, hy] = grip(CAST.jockeyBlue, p, 0);
+        c.strokeStyle = "rgba(255,255,255,.9)";
+        c.lineWidth = 0.7;
         c.beginPath();
-        c.moveTo(-14, 66);
-        c.quadraticCurveTo(2, 62, kx, ky);
+        c.moveTo(x + hx * K, y + hy * K);
+        c.quadraticCurveTo(x + 14, y + hy * K - 6, kx, ky);
         c.stroke();
-        c.save();
-        c.translate(kx, ky);
-        c.rotate(0.5 + Math.sin(t * 1.7) * 0.16);
-        for (const [points, color] of [[[[0, -15], [11, 0], [0, 0]], "#ff5d6c"], [[[0, -15], [-11, 0], [0, 0]], "#ffd23f"], [[[11, 0], [0, 17], [0, 0]], "#4aa8f0"], [[[-11, 0], [0, 17], [0, 0]], "#ff9d3c"]] as const) {
-          c.fillStyle = color;
-          poly(c, points);
-        }
-        for (let i = 1; i < 6; i++) {
-          const [x, y] = [Math.sin(t * 5 - i) * 2.4, 17 + i * 5.4];
-          c.fillStyle = ["#ff5d6c", "#4aa8f0", "#ffd23f"][i % 3];
-          poly(c, [[x - 3, y - 1.6], [x + 3, y + 1.6], [x + 3, y - 1.6], [x - 3, y + 1.6]]);
-        }
-        c.restore();
-        person(c, CAST.jockeyBlue, -28, GROUND, 0.54, { turn: 0.5, arms: [0.7 + pull, 1.9 + pull], smile: true, lean: -0.06 - pull * 0.2, blink: blink(t, 3) });
+        kite(c, kx, ky, t);
+        person(c, CAST.jockeyBlue, x, y, K, p, SHADE);
       },
     },
-    // Бөмбөлөгтэй охин, үсэрч баярлах найзууд
+    // Бөмбөлөгтэй охин, дэвхцэх найзууд
     {
-      w: 132,
+      w: 104,
       rank: 1,
       live: (c, t) => {
-        person(c, CAST.childYellow, -41, GROUND, 0.52, { arms: [2.5 + Math.sin(t * 7) * 0.2, 2.5 - Math.sin(t * 7) * 0.2], jump: Math.abs(Math.sin(t * 3.6)) * 22, smile: true });
-        const rise = Math.abs(Math.sin(t * 3.6 + 1.05));
-        person(c, CAST.childPink, 0, GROUND + 1, 0.54, {
-          arms: [0.6, 2.2],
-          hold: [null, (x, y) => BUNCH.forEach(([dx, dy, color], i) => balloon(c, x + dx + Math.sin(t * 1.6 + i) * 3, y + dy + Math.sin(t * 1.3 + i * 2) * 2, 12.5, color, x, y))],
-          jump: rise * 11,
-          smile: true,
-        });
-        person(c, CAST.childGreen, 41, GROUND, 0.5, { arms: [2.5 + Math.sin(t * 7 + 1) * 0.2, 2.5 - Math.sin(t * 7 + 1) * 0.2], jump: Math.abs(Math.sin(t * 3.6 + 2.1)) * 20, smile: true });
+        const y = GROUND + 1;
+        person(c, CAST.childGreen, -35, y, K, { ...idle(t, 1), ...hop(t, 1, 18), turn: 0.24, arms: cheering(t), open: true, smile: true }, SHADE);
+        person(c, CAST.childYellow, 35, y, K, { ...idle(t, 2), ...hop(t + 0.42, 1.06, 16), turn: -0.24, arms: cheering(t, 2), open: true, smile: true }, SHADE);
+        const bunch = (x: number, yy: number) => BUNCH.forEach(([dx, dy, color], i) => balloon(c, x + dx + Math.sin(t * 1.6 + i) * 2.4, yy + dy + Math.sin(t * 1.3 + i * 2) * 1.6, 9.4, color, x, yy));
+        person(c, CAST.childPink, 0, y + 1, K, { ...idle(t, 0), ...hop(t + 0.2, 1.3, 6), arms: [waving(t, 1), [0.24, 0.62 + Math.sin(t * 1.6) * 0.04, 0.2]], hold: [null, bunch], open: true, smile: true }, SHADE);
       },
     },
-    // Савангийн хөөс
+    // Савангийн хөөс үлээх охин
     {
-      w: 84,
+      w: 58,
       rank: 2,
       live: (c, t) => {
-        person(c, CAST.childPurple, -20, GROUND, 0.54, {
-          turn: 0.6,
-          arms: [0.5, 1.75],
-          hold: [null, (x, y) => { line(c, "#ff5d6c", 2, [x, y + 3], [x + 1, y - 9]); c.strokeStyle = "#ff5d6c"; c.lineWidth = 2; c.beginPath(); c.arc(x + 1.5, y - 14, 5, 0, TAU); c.stroke(); }],
-          blink: blink(t, 6),
-        });
-        for (let i = 0; i < 8; i++) {
-          const k = loop(t / 5 + i / 8, 1);
-          bubble(c, 2 + k * 34 + Math.sin(k * 7 + i) * 5, 62 - k * 56 + Math.sin(i * 3) * 5, 2.4 + rand(i) * 4 + k * 1.5, Math.sin(k * Math.PI) ** 0.6);
+        const [x, y] = [-14, GROUND + 2];
+        const blow = pulse(loop(t, 4.4), 0.7, 3.3, 0.4);
+        const wand = (hx: number, hy: number) => {
+          line(c, "#ff5d6c", 1.5, [hx - 1, hy + 2], [hx + 2.6, hy - 7]);
+          c.strokeStyle = "#ff5d6c";
+          c.lineWidth = 1.4;
+          c.beginPath();
+          c.ellipse(hx + 3.8, hy - 11, 1.8, 4, 0.2, 0, TAU);
+          c.stroke();
+        };
+        const pot = (hx: number, hy: number) => { c.fillStyle = "#4aa8f0"; c.fillRect(hx - 2.4, hy - 6, 5.4, 8); c.fillStyle = "#dff2ff"; c.fillRect(hx - 2.4, hy - 7.4, 5.4, 1.8); };
+        for (let i = 0; i < 9; i++) {
+          const q = loop(t / 4.4 + i / 9, 1);
+          bubble(c, x + 13 + q * 30 + Math.sin(q * 7 + i) * 4, y - 44 - q * 42 + Math.sin(i * 3) * 6 * q, 1.4 + rand(i) * 2.6 + q * 1.8, Math.sin(q * Math.PI) ** 0.6);
         }
+        person(c, CAST.girl, x, y, K, { ...idle(t, 6), turn: 0.78, bow: blow * 0.08, nod: blow * 0.06, arms: [null, [-0.12, -0.46, 0.5]], grab: [[mix(9, 7.4, blow), mix(-42, -49, blow), 5], null], hold: [wand, pot], smile: blow < 0.3, shout: blow > 0.5 }, SHADE);
       },
     },
-    // Дүүжин даажин
     {
-      w: 136,
+      w: 108,
       rank: 4,
       still: (c) => {
+        c.fillStyle = SHADE;
+        dot(c, 0, GROUND + 1, 50, 4);
         c.fillStyle = "#e8743a";
-        poly(c, [[-9, GROUND + 1], [9, GROUND + 1], [0, 84]]);
+        poly(c, [[-8, GROUND + 1], [8, GROUND + 1], [2, 84], [-2, 84]]);
       },
-      live: (c, t) => {
-        const tilt = Math.sin(t * 2.4) * 0.24;
-        c.save();
-        c.translate(0, 84);
-        c.rotate(tilt);
-        line(c, "#4aa8f0", 5, [-54, 0], [54, 0]);
-        line(c, "#8fd3ff", 1.6, [-54, -1.4], [54, -1.4]);
-        for (const [x, look, i] of [[-46, CAST.childGreen, 0], [46, CAST.childYellow, 1]] as const) {
-          line(c, "#ff5d6c", 2, [x * 0.76, 0], [x * 0.76, -11]);
-          at(c, x, 5, 0.5, () => person(c, look, 0, 0, 1, { sit: 1, turn: x < 0 ? 0.6 : -0.6, arms: [1.05, 1.05], smile: (i ? -tilt : tilt) > 0.04, blink: blink(t, i) }));
-        }
-        c.restore();
-      },
+      live: seesaw,
     },
-    { w: 100, rank: 5, still: (c) => tree(c, 0, GROUND - 1, 88, "#7fce62", "#58a648") },
+    { w: 46, rank: 5, live: skipping },
+    { w: 84, rank: 6, still: (c) => tree(c, 0, GROUND - 1, 92, "#7fce62", "#58a648") },
   ],
   front: (c, w, t) => {
     for (let i = 0; i < Math.round(w / 110); i++) {
       const k = loop(t / 9 + rand(i), 1);
-      bubble(c, rand(i + 3) * w + Math.sin(k * 9 + i) * 8, 112 - k * 118, 2.4 + rand(i + 6) * 3.4, Math.sin(k * Math.PI) * 0.8);
+      bubble(c, rand(i + 3) * w + Math.sin(k * 9 + i) * 8, 112 - k * 118, 2 + rand(i + 6) * 2.6, Math.sin(k * Math.PI) * 0.8);
     }
   },
 };
 
-// ================= Наадам — бүргэдэн дэвэлттэй бөхчүүд, есөн хөлт цагаан туг, уралдаанч хүүхдүүд, сурын харваа =================
+// ================= Наадам — бүргэдэн дэвэлттэй бөхчүүд, есөн хөлт цагаан туг, сурын харваа, уралдаанч хүүхдүүд =================
 
 /** Сурын бай: эгнээтэй «сур», онох үед нисэж унана */
 function targets(c: Ctx, k: number) {
-  c.fillStyle = "rgba(20,50,30,.24)";
-  dot(c, 0, GROUND + 2, 20, 3.4);
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 4 - row; i++) {
       const hit = row === 2 || (row === 1 && i === 1);
       const q = hit ? k : 0;
-      const [x, y] = [(i - (3 - row) / 2) * 9.4 + q * (12 + i * 7), GROUND - 2 - row * 7.6 - Math.sin(Math.min(1, q) * Math.PI) * 24 + q * row * 7.6];
       c.save();
-      c.translate(x, y);
+      c.translate((i - (3 - row) / 2) * 7.4 + q * (9 + i * 6), GROUND - 1 - row * 6 - Math.sin(Math.min(1, q) * Math.PI) * 20 + q * row * 6);
       c.rotate(q * (4 + i));
       c.fillStyle = row % 2 ? "#e8c98a" : "#d9a441";
       c.beginPath();
-      c.roundRect(-4.4, -3.6, 8.8, 7.2, 1.6);
+      c.roundRect(-3.5, -2.9, 7, 5.8, 1.3);
       c.fill();
       c.fillStyle = "#c22a34";
-      c.fillRect(-4.4, -1.2, 8.8, 2.4);
+      c.fillRect(-3.5, -1, 7, 2);
       c.restore();
     }
 }
+
+/** Эвэр нум: (x, y) — бариул, (nx, ny) — хөвчний онь; d — татсан хэмжээ */
+function warBow(c: Ctx, x: number, y: number, nx: number, ny: number, d: number) {
+  const tips = [-1, 1].map((s): Pt => [x - 11 - d * 7, y + s * (43 - d * 4)]);
+  c.strokeStyle = "#fff6e0";
+  c.lineWidth = 0.8;
+  c.beginPath();
+  c.moveTo(...tips[0]);
+  c.lineTo(nx, ny);
+  c.lineTo(...tips[1]);
+  c.stroke();
+  const half = (s: number): Pt[] => [[x, y], [x + 2.6, y + s * 10], [x + 1.6 - d * 2, y + s * 23], [x - 5 - d * 5, y + s * (34 - d * 2)], [x - 9 - d * 7, y + s * (39 - d * 3)], tips[s < 0 ? 0 : 1]];
+  for (const [color, width] of [["#5b2c18", 3.4], ["#a8562c", 2]] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.lineCap = "round";
+    c.beginPath();
+    curve(c, half(-1));
+    curve(c, half(1));
+    c.stroke();
+  }
+  line(c, "#ffd34d", 3.6, [x + 0.6, y - 4], [x + 0.6, y + 4]);
+}
+const arrow = (c: Ctx, x: number, y: number, long = 47) => {
+  line(c, "#e8c98a", 1.2, [x, y], [x + long, y]);
+  c.fillStyle = "#c22a34";
+  poly(c, [[x, y - 0.4], [x + 7, y - 0.4], [x + 4, y - 2.4], [x - 2, y - 2.4]]);
+  poly(c, [[x, y + 0.4], [x + 7, y + 0.4], [x + 4, y + 2.4], [x - 2, y + 2.4]]);
+  c.fillStyle = "#59636f";
+  poly(c, [[x + long, y - 1.8], [x + long + 5, y], [x + long, y + 1.8]]);
+};
+
+// Харваачийн үйлдэл: сумаа оньлож, нумаа өргөөд, татаж, тавина
+const NOCK: Pose = { turn: 0.3, look: 0.4, nod: 0.2, arms: [null, [0.62, -0.5, 0.36]], feet: [[0.12, 0, 0], [0.12, 0, 0]] };
+const RAISE: Pose = { ...NOCK, turn: 0.1, look: 0.72, nod: 0, arms: [null, [0.96, 0.03, 0.14]] };
+const DRAWN: Pose = { ...RAISE, lean: -0.05, turn: 0.02, look: 0.8 };
+const ARCHER: [number, Pose][] = [[0.7, NOCK], [1.5, RAISE], [1.8, RAISE], [2.7, DRAWN], [4, DRAWN], [4.8, RAISE], [5.6, NOCK]];
+function archer(c: Ctx, time: number) {
+  const t = loop(time, 6.4);
+  const [x, y, look] = [-7, GROUND + 1, CAST.man];
+  const d = t < 3.4 ? during(t, 1.7, 2.8) : 1 - during(t, 3.4, 3.46);
+  const nocked = t < 3.4;
+  const p: Pose = { ...play(t, ARCHER), blink: blink(time) && !(t > 2.4 && t < 3.6) };
+  const [bx, by] = grip(look, p, 1);
+  // Хөвчний онь: баруун гар нь эрүү хүртлээ татна; тавьсны дараа гар нь ардаа сарвайна
+  const nock: Pt = [bx - 11 - d * 27, by - d * 0.6];
+  const back = nocked ? 0 : pulse(t, 3.4, 4.4, 0.16);
+  const to: Pt = nocked ? [nock[0] - 2.4, nock[1] + 0.6] : [mix(bx - 13, bx - 47, back), mix(by, by - 1, back)];
+  p.grab = [[to[0], to[1], 7], null];
+  p.touch = 1;
+  p.hold = [fist, () => {
+    warBow(c, bx, by, nock[0], nock[1], d);
+    if (nocked && t > 0.5) arrow(c, nock[0], nock[1]);
+  }];
+  person(c, look, x, y, K, p, SHADE);
+  // Ниссэн сум
+  const q = (t - 3.4) / 0.42;
+  if (q > 0 && q < 1) {
+    c.globalAlpha = 1 - q * q;
+    at(c, x + bx * K + q * 86, y + by * K - Math.sin(q * 1.6) * 7, K, () => arrow(c, 0, 0));
+    c.globalAlpha = 1;
+  }
+}
+
+// Бүргэдэн дэвэлт: далавчаа дэлгэн өргөж, өвдгөө нугалан гишгэж, эргэнэ
+const RISE: Pose = { turn: -0.45, look: 0.1, lean: 0.09, squat: 0.02, arms: [[0.9, 0.34, 0.04, 0.4], [0.9, 0.24, 0.04, 0.4]], feet: [[0.1, 0.1, 0.24, 0.5], [0.13, 0, 0]] };
+const SINK: Pose = { turn: 0, lean: 0, squat: 0.13, bow: 0.06, arms: [[0.92, -0.18, 0.16, 0.2], [0.92, -0.18, 0.16, 0.2]], feet: [[0.17, 0.04, 0], [0.17, 0, 0]] };
+const DANCE: [number, Pose][] = [[0, SINK], [0.85, RISE], [1.1, RISE], [1.9, SINK], [2.75, mirror(RISE)], [3, mirror(RISE)], [3.8, SINK]];
+const eagleDance = (c: Ctx, look: Look, x: number, t: number, i: number) => {
+  const k = loop(t, 3.8);
+  person(c, look, x + Math.sin((k / 3.8) * TAU) * 4, GROUND + 2, 0.72, { ...play(k, DANCE), open: "flat", smile: k > 1.6 && k < 3.2, blink: blink(t, i) }, SHADE);
+};
 
 const JOCKEYS: [Look, Parameters<typeof gallop>[2]][] = [
   [CAST.jockeyRed, "bay"],
@@ -189,7 +305,7 @@ const JOCKEYS: [Look, Parameters<typeof gallop>[2]][] = [
 ];
 
 export const naadam: Scene = {
-  pose: 2.2,
+  pose: 2.9,
   sky: (c, w) => {
     sky(c, w, "#1f7fe0", "#74c0f7", "#e6f7ff");
     cloud(c, w * 0.18, 26, 58, "#ffffff", "#d6ecfb");
@@ -200,120 +316,72 @@ export const naadam: Scene = {
   ground: (c, w, { card }) => {
     if (!card) mountains(c, w, "rgba(74,130,96,.8)", 24, 130, undefined, 93, 3);
     meadow(c, w, "#5fa04e", "#a5d65f", "#58a64b");
-    for (let i = 0; i < w / 150; i++) ger(c, 26 + i * 150 + rand(i) * 60, 91, 24 + rand(i + 4) * 8, false);
+    for (let i = 0; i < w / 150; i++) ger(c, 26 + i * 150 + rand(i) * 60, 90, 22 + rand(i + 4) * 7, false);
     flowers(c, w, "#4d9a3f");
   },
   acts: [
-    // Сур харвагч, уухайлах шүүгч
+    { w: 60, rank: 2, live: archer },
     {
-      w: 196,
-      rank: 2,
-      live: (c, t) => {
-        const k = loop(t + 1.2, 6);
-        const drawn = k < 2 ? during(k, 0.5, 1.7) : 0;
-        const shot = (k - 2) / 0.4;
-        const fall = Math.min(1, Math.max(0, (k - 2.4) / 0.8)) * (1 - during(k, 5.4, 5.9));
-        at(c, 40, 0, 1, () => targets(c, fall));
-        person(c, CAST.man, -66, GROUND, 0.66, {
-          turn: 0.8,
-          arms: [0.6 + drawn * 0.95, 1.52],
-          hold: [
-            null,
-            (x, y) => {
-              // Нум, татсан хөвч, сум
-              c.strokeStyle = "#8a4a2a";
-              c.lineWidth = 3.2;
-              c.lineCap = "round";
-              c.beginPath();
-              c.moveTo(x - 8, y - 32);
-              c.quadraticCurveTo(x + 1, y - 26, x + 3, y - 12);
-              c.quadraticCurveTo(x + 5, y, x + 3, y + 12);
-              c.quadraticCurveTo(x + 1, y + 26, x - 8, y + 32);
-              c.stroke();
-              const back = x - 9 - drawn * 26;
-              c.strokeStyle = "#fff6e0";
-              c.lineWidth = 1;
-              c.beginPath();
-              c.moveTo(x - 8, y - 32);
-              c.lineTo(back, y);
-              c.lineTo(x - 8, y + 32);
-              c.stroke();
-              if (k < 2) {
-                line(c, "#e8c98a", 1.7, [back, y], [back + 44, y]);
-                c.fillStyle = "#c22a34";
-                poly(c, [[back + 44, y - 2.6], [back + 51, y], [back + 44, y + 2.6]]);
-              }
-            },
-          ],
-          blink: blink(t),
-        });
-        if (shot >= 0 && shot < 1) {
-          const x = mix(-44, 34, shot);
-          const y = 72 - Math.sin(shot * Math.PI) * 14 + shot * 20;
-          line(c, "#e8c98a", 1.2, [x - 22, y - 3 + shot * -2], [x, y]);
-          c.fillStyle = "#c22a34";
-          dot(c, x, y, 1.9);
-        }
-        const uuhai = pulse(k, 2.7, 5.2, 0.3);
-        person(c, CAST.boy, 76, GROUND, 0.6, { turn: -0.3, arms: [mix(0.5, 2.75, uuhai) + Math.sin(t * 8) * 0.12 * uuhai, mix(0.5, 2.75, uuhai) - Math.sin(t * 8) * 0.12 * uuhai], smile: uuhai > 0.3, jump: uuhai * Math.abs(Math.sin(t * 5)) * 5, blink: blink(t, 1) });
-      },
-    },
-    {
-      w: 196,
+      w: 144,
       rank: 1,
       live: (c, t) => {
         // Есөн хөлт цагаан туг
-        for (let i = 0; i < 9; i++) {
-          const row = i % 2;
-          banner(c, (i - 4) * 9.4, 96 + row * 4, i === 4 ? 82 : 66 + row * 3, t + i * 0.3);
-        }
-        // Бүргэдэн дэвэлт: далавчаа дэлгэн, өвдгөө нугалан эргэнэ
-        for (const [look, x, side] of [[CAST.wrestlerRed, -68, 1], [CAST.wrestlerBlue, 68, -1]] as const) {
-          const beat = t * 2.3 + (side === 1 ? 0 : 0.6);
-          const wing = 1.62 + Math.sin(beat) * 0.34;
-          person(c, look, x + Math.sin(beat * 0.5) * 6 * side, GROUND + 1, 0.76, {
-            turn: Math.sin(beat * 0.5) * 0.6 * side,
-            arms: [wing + Math.sin(beat) * 0.12, wing - Math.sin(beat) * 0.12],
-            stride: beat,
-            pace: 0.7,
-            lean: Math.sin(beat * 0.5) * 0.1,
-            jump: Math.max(0, Math.sin(beat)) * 3,
-            smile: Math.sin(beat * 0.25) > 0.2,
-            blink: blink(t, side + 2),
-          });
-        }
+        for (let i = 0; i < 9; i++) banner(c, (i - 4) * 7.6, 94 + (i % 2) * 3, i === 4 ? 78 : 62 + (i % 2) * 3, t + i * 0.3);
+        eagleDance(c, CAST.wrestlerRed, -38, t, 0);
+        eagleDance(c, CAST.wrestlerBlue, 38, t + 1.2, 1);
       },
     },
+    // Уухайлах шүүгчид: сур онох бүрд гараа өргөнө
     {
-      w: 116,
+      w: 78,
       rank: 3,
       still: (c) => {
-        ger(c, 8, GROUND - 2, 96, false);
-        pole(c, -46, GROUND + 1, 78, 1.8);
+        c.fillStyle = SHADE;
+        dot(c, -24, GROUND + 1, 16, 2.6);
       },
-      live: (c, t, { flag: image }) => flag(c, image, -45, GROUND - 76, 40, t),
+      live: (c, t) => {
+        const k = loop(t + 2.6, 6.4);
+        const fall = clamp((k - 0.4) / 0.8) * (1 - during(k, 5.6, 6.1));
+        const joy = pulse(k, 0.7, 4.2, 0.4);
+        at(c, -24, 0, 1, () => targets(c, fall));
+        for (const [look, x, i] of [[CAST.boy, 6, 1], [CAST.woman, 28, 2]] as const) {
+          const turn = Math.sin(t * 4.4 + i) * 0.1;
+          person(c, look, x, GROUND + i, K, { ...idle(t, i), turn: -0.34, arms: blend({ arms: [null, null] }, { arms: [[0.26 + turn, 0.88, 0.16], [0.26 - turn, 0.88, 0.16]] }, joy).arms, open: true, smile: joy > 0.3, shout: joy > 0.6 && Math.sin(t * 3) > 0 }, SHADE);
+        }
+      },
     },
     {
-      w: 92,
+      w: 104,
       rank: 4,
+      still: (c) => {
+        ger(c, 8, 96, 84, false);
+        pole(c, -44, GROUND + 1, 80, 1.6);
+      },
+      live: (c, t, { flag: image }) => flag(c, image, -43, GROUND - 78, 38, t),
+    },
+    // Морьдоо угтах ээж, охин
+    {
+      w: 58,
+      rank: 5,
       live: (c, t) => {
-        person(c, CAST.woman, -18, GROUND, 0.6, { turn: 0.2, arms: [0.5, 2.5 + Math.sin(t * 6) * 0.22], smile: true, blink: blink(t, 8) });
-        person(c, CAST.girl, 20, GROUND + 1, 0.5, { turn: -0.2, arms: [2.5 + Math.sin(t * 6 + 1) * 0.22, 2.5 - Math.sin(t * 6 + 1) * 0.22], jump: Math.abs(Math.sin(t * 4)) * 7, smile: true });
+        person(c, CAST.lady, -13, GROUND + 1, K, { ...idle(t, 8), turn: 0.2, arms: [[0.13, -0.8, 0.2], waving(t)], open: true, smile: true }, SHADE);
+        person(c, CAST.girl, 14, GROUND + 2, K, { ...idle(t, 9), ...hop(t, 1.05, 11), turn: -0.1, arms: cheering(t, 1), open: true, smile: true }, SHADE);
       },
     },
   ],
   back: (c, w, t) => {
-    const [x, y, right] = orbit(t, w * 0.5, 22, w * 0.3, 7, 21);
-    at(c, x, y, 0.42, () => drawEagle(c, t), !right);
+    const [x, y, right] = orbit(t, w * 0.5, 20, w * 0.3, 7, 21);
+    at(c, x, y, 0.36, () => drawEagle(c, t), !right);
   },
   // Хурдан морьд араар нь өнгөрнө
   mid: (c, w, t) =>
-    stream(w, t, 74, JOCKEYS.map(([look, coat], i) => [i * 52 + rand(i) * 14, (x) => gallop(c, look, coat, x, 95 + (i % 3) * 1.6, 0.44, t * 1.15, i, undefined, "rgba(214,190,140,.8)")] as const), Math.max(560, w * 0.9), 40),
+    stream(w, t, 76, JOCKEYS.map(([look, coat], i) => [i * 50 + rand(i) * 14, (x) => gallop(c, look, coat, x, 93 + (i % 3) * 1.6, 0.36, t * 76, i, undefined, "rgba(214,190,140,.8)")] as const), Math.max(560, w * 0.9), 40),
 };
 
-// ================= Залуучуудын өдөр — шөнийн хот, скейтборд, гитар, бүжиг, неон гэрэл =================
+// ================= Залуучуудын өдөр — шөнийн хот, гитарчин, бүжигчин, скейтборд, неон гэрэл =================
 
 const NEON = ["#ff4fd8", "#38e1ff", "#ffe14d", "#7dff9b", "#a07cff"];
+const NIGHT = "rgba(0,0,10,.42)";
 type Tower = { x: number; w: number; h: number; top: number };
 const towers = (w: number): Tower[] => {
   const list: Tower[] = [];
@@ -325,8 +393,131 @@ const towers = (w: number): Tower[] => {
   return list;
 };
 
+/** Гитар: (0, 0) — нүхний төв, иш нь баруун дээш */
+function guitar(c: Ctx) {
+  line(c, "#4a2c1c", 3, [6, 0], [34, 0]);
+  line(c, "#241814", 4.6, [33.6, 0], [39.6, 0]);
+  c.fillStyle = "#e9edf5";
+  for (const x of [35, 38]) for (const y of [-2.9, 2.9]) dot(c, x, y, 0.7);
+  c.fillStyle = fade(c, 0, -10, 0, 10, "#ff8a5c", "#d8433a", "#8f1f2c");
+  c.beginPath();
+  curve(c, [[8.4, 0], [6.4, -6.4], [1, -7.6], [-4, -6.6], [-9, -9.4], [-16, -8.4], [-19, 0], [-16, 8.4], [-9, 9.4], [-4, 6.6], [1, 7.6], [6.4, 6.4], [8.4, 0]]);
+  c.fill();
+  c.fillStyle = "#2a1016";
+  dot(c, 0, 0, 3.1);
+  line(c, "#2a1016", 1.8, [-11, -3.4], [-11, 3.4]);
+  for (const y of [-1, 0, 1]) line(c, "rgba(255,255,255,.75)", 0.35, [-11, y], [36, y]);
+}
+
+/** Гитарчин: баруун гараараа цохиж, зүүнээрээ хөвчөө дарна; хөлөөрөө цохилтоо тоолно */
+function guitarist(c: Ctx, x: number, t: number) {
+  const beat = t * 6.3;
+  const [gx, gy, turn] = [-1, -57, -0.36 + Math.sin(beat / 2) * 0.03];
+  const neck = (d: number, up: number): Pt => [gx + Math.cos(turn) * d + Math.sin(turn) * up, gy + Math.sin(turn) * d - Math.cos(turn) * up];
+  const fret = 25 - (Math.floor(t / 1.0) % 3) * 4;
+  const strum = Math.sin(beat * 2);
+  const tap = Math.max(0, Math.sin(beat));
+  const p: Pose = {
+    turn: 0.12, look: Math.sin(t * 0.8) * 0.2, nod: 0.1 + tap * 0.1, lean: Math.sin(beat / 2) * 0.05, sway: Math.sin(beat / 2) * 0.03, squat: tap * 0.02,
+    feet: [[0.08, 0, 0], [0.12, 0.1, tap * 0.05, -tap * 0.35]],
+    grab: [[...neck(-3 + strum, strum * 3.4 + 1), 13], [...neck(fret, -1.4), 11]],
+    hold: [() => { c.save(); c.translate(gx, gy); c.rotate(turn); guitar(c); c.restore(); }, fist],
+    smile: Math.sin(t * 1.5) > -0.2, blink: blink(t),
+  };
+  person(c, CAST.youthOrange, x, GROUND + 1, K, p, NIGHT);
+}
+
+// Бүжиг: цохилт бүрд нэг байрлал
+const POP: Pose = { turn: 0.35, sway: 0.06, lean: -0.1, squat: 0.08, tilt: 0.1, arms: [[0.42, 0.78, 0.1], [0.6, -0.34, 0.24]], feet: [[0.12, -0.04, 0], [0.18, 0.06, 0.05, 0.6]] };
+const DROP: Pose = { turn: 0, squat: 0.16, bow: 0.12, arms: [[-0.05, -0.2, 0.5, 0.4], [-0.05, -0.2, 0.5, 0.4]], feet: [[0.14, 0, 0], [0.14, 0, 0]] };
+const STAR: Pose = { turn: 0.1, squat: 0.02, bow: -0.08, nod: -0.12, arms: [[0.7, 0.62, 0.1], [0.7, 0.62, 0.1]], feet: [[0.2, 0, 0.02, 0.4], [0.2, 0, 0]] };
+const GROOVE: [number, Pose][] = [[0, POP], [0.18, POP], [0.5, DROP], [0.62, DROP], [1, mirror(POP)], [1.18, mirror(POP)], [1.5, DROP], [1.62, DROP], [2, STAR], [2.5, STAR], [3, { ...STAR, turn: 0.9, arms: POP.arms }], [3.5, { ...DROP, turn: -0.4 }], [4, POP]];
+
+/** Гараа сунгаж өөрсдийгөө авах хоёр найз */
+function selfie(c: Ctx, t: number) {
+  const y = GROUND + 1;
+  const flash = pulse(loop(t, 4), 2, 2.35, 0.08);
+  const phone = (x: number, yy: number) => {
+    c.save();
+    c.translate(x, yy);
+    c.rotate(0.12);
+    c.fillStyle = "#10141f";
+    c.beginPath();
+    c.roundRect(-3.2, -10, 6.6, 12.6, 1.4);
+    c.fill();
+    c.fillStyle = "#8fe9ff";
+    c.fillRect(-2.4, -8.8, 5, 9.4);
+    c.restore();
+  };
+  person(c, CAST.lady, -11, y, K, { ...idle(t, 1), turn: 0.3, look: 0.18, tilt: 0.12, lean: 0.07, arms: [[0.34, 0.24, 0.3, 0.4], null], grab: [null, toward(-11, y, K, 3, y - 44, -4)], open: true, smile: true }, NIGHT);
+  person(c, CAST.youthBlue, 11, y, K, { ...idle(t, 2), turn: 0.24, look: 0.16, tilt: -0.08, lean: -0.05, arms: [null, [0.6, 0.36 + Math.sin(t * 1.2) * 0.02, 0.5]], hold: [null, phone], smile: true }, NIGHT);
+  if (flash > 0) {
+    c.fillStyle = `rgba(255,255,255,${flash})`;
+    twinkle(c, 31, 33, 14, flash);
+  }
+}
+
+/** Бөмбөг дэвсэх хүү: гар нь бөмбөгөө дагаж доошилно */
+function dribble(c: Ctx, t: number) {
+  const q = loop(t / 0.62, 1);
+  // Гараас газар, газраас гар хүртэл
+  const fall = q < 0.5 ? (q * 2) ** 1.7 : (2 - q * 2) ** 1.7;
+  const y = GROUND + 1;
+  const ball = mix(y - 27, y - 4.4, fall);
+  const hand = Math.min(ball - 4, y - 25);
+  person(c, CAST.childGreen, -7, y, K, { ...idle(t, 4), turn: 0.7, bow: 0.2, squat: 0.1, nod: -0.1, feet: [[0.08, -0.16, 0], [0.08, 0.16, 0]], arms: [null, [0.2, -0.5, 0.3]], grab: [toward(-7, y, K, 9, hand, 7), null], open: "flat", smile: true }, NIGHT);
+  c.fillStyle = NIGHT;
+  dot(c, 11, y + 1, 5 - (1 - fall) * 1.6, 1.4);
+  c.save();
+  c.translate(11, ball);
+  c.rotate(t * 3);
+  c.fillStyle = fade(c, 0, -4.4, 0, 4.4, "#ffa257", "#d8641c");
+  dot(c, 0, 0, 4.4);
+  c.strokeStyle = "#7a3510";
+  c.lineWidth = 0.6;
+  c.beginPath();
+  c.arc(0, 0, 4.4, 0, TAU);
+  c.moveTo(-4.4, 0);
+  c.quadraticCurveTo(0, 1.6, 4.4, 0);
+  c.moveTo(0, -4.4);
+  c.quadraticCurveTo(-1.6, 0, 0, 4.4);
+  c.stroke();
+  c.restore();
+}
+
+// Скейтборд (баруун тийш): тонгойж хүчээ аваад, банзтайгаа үсэрч, бөхийн бууна
+const GLIDE: Pose = { turn: 0.3, look: 0.5, squat: 0.09, bow: 0.1, arms: [[0.62, -0.5, 0.1], [0.62, -0.34, 0.2]], feet: [[0.16, 0, 0], [0.16, 0, 0]] };
+const LOAD: Pose = { ...GLIDE, squat: 0.27, bow: 0.5, nod: -0.3, arms: [[0.4, -0.7, 0], [0.5, -0.6, 0.2]] };
+const FLY: Pose = { ...GLIDE, squat: 0.12, bow: 0.16, arms: [[0.8, 0.3, 0.1], [0.8, 0.2, 0.1]], feet: [[0.16, 0, 0.01], [0.16, 0, 0.09]] };
+const TRICK: [number, Pose][] = [[1.1, GLIDE], [1.7, LOAD], [1.82, LOAD], [2.05, FLY], [2.35, FLY], [2.6, LOAD], [3.1, GLIDE]];
+function skater(c: Ctx, w: number, time: number) {
+  const speed = 56;
+  const lap = (w + 120) / speed;
+  const k = loop(time, lap * 2);
+  const right = k < lap;
+  const x = right ? -60 + k * speed : w + 60 - (k - lap) * speed;
+  const t = loop(time, 3.6);
+  const air = clamp((t - 1.86) / 0.66);
+  const up = 4 * air * (1 - air) * 20;
+  const y = HEIGHT - 6;
+  c.fillStyle = NIGHT;
+  dot(c, x, y + 1, 20 - up * 0.3, 2.4);
+  const p: Pose = { ...play(t, TRICK), smile: t > 1.8 && t < 3.2, blink: blink(time, 3) };
+  c.save();
+  c.translate(x, y - up);
+  c.scale(right ? 1 : -1, 1);
+  c.save();
+  c.rotate(-Math.sin(air * TAU) * (air < 0.5 ? 0.24 : 0.09));
+  line(c, "#ffe14d", 1.9, [-17, -6.6], [-13, -4.6], [13, -4.6], [17, -6.6]);
+  c.fillStyle = "#ff4fd8";
+  for (const wx of [-10, 10]) dot(c, wx, -1.9, 2);
+  c.restore();
+  person(c, CAST.youthBlue, 0, -5.4, K, p, "rgba(0,0,0,0)");
+  c.restore();
+}
+
 export const zaluuchuud: Scene = {
-  pose: 2.0,
+  pose: 2.1,
   sky: (c, w) => {
     sky(c, w, "#160b3d", "#4a1f8a", "#d04a9e");
     stars(c, w, Math.round(w / 10), 46);
@@ -346,99 +537,48 @@ export const zaluuchuud: Scene = {
       if (top === 1) line(c, "#4a2f8a", 1.4, [x + wide / 2, 94 - h], [x + wide / 2, 82 - h]);
     }
     c.globalAlpha = 1;
-    c.fillStyle = fade(c, 0, 92, 0, 120, "#2b2350", "#17122f");
-    c.fillRect(0, 93, w, 28);
+    c.fillStyle = fade(c, 0, 92, 0, 120, "#3a3068", "#1b1638");
+    c.fillRect(0, 92, w, 29);
     c.fillStyle = "#ff4fd8";
-    c.fillRect(0, 92.2, w, 1.3);
+    c.fillRect(0, 91.2, w, 1.2);
     c.fillStyle = "rgba(56,225,255,.75)";
-    for (let x = 6; x < w; x += 30) c.fillRect(x, 112, 16, 1.5);
+    for (let x = 6; x < w; x += 30) c.fillRect(x, 108, 16, 1.2);
   },
   acts: [
     // Гитарчин, бүжигчин, өсгөгч
     {
-      w: 168,
+      w: 116,
       rank: 1,
       still: (c) => {
-        for (const x of [-74, 70]) {
+        for (const x of [-51, 48]) {
           c.fillStyle = "#0f0b22";
           c.beginPath();
-          c.roundRect(x - 10, 66, 22, 36, 3);
+          c.roundRect(x - 8, 70, 18, 32, 2.4);
           c.fill();
         }
       },
       live: (c, t) => {
         const beat = Math.abs(Math.sin(t * 6.3));
-        for (const x of [-73, 71])
-          for (const [y, r] of [[75, 4.4], [90, 7]]) {
+        for (const x of [-50, 49])
+          for (const [y, r] of [[77, 3.4], [90, 5.8]]) {
             c.fillStyle = "#38305f";
-            dot(c, x, y, r + beat * 0.8);
+            dot(c, x, y, r + beat * 0.6);
             c.fillStyle = "#38e1ff";
-            dot(c, x, y, r * 0.4 + beat * 0.6);
+            dot(c, x, y, r * 0.4 + beat * 0.5);
           }
-        person(c, CAST.youthOrange, -30, GROUND + 1, 0.66, { turn: 0.3, arms: [0.5, 1.0], lean: Math.sin(t * 6.3) * 0.06, smile: Math.sin(t * 1.5) > -0.2, blink: blink(t) });
-        // Гитар
-        at(c, -28, 75, 0.66, () => {
-          c.rotate(-0.42 + Math.sin(t * 6.3) * 0.05);
-          line(c, "#5b3a29", 4, [8, 0], [44, 0]);
-          line(c, "#2f2220", 5.4, [43, 0], [50, 0]);
-          c.fillStyle = "#ff4f6d";
-          dot(c, -7, 0, 13, 12);
-          dot(c, 7, 0, 9.4, 8.6);
-          c.fillStyle = "#2f1420";
-          dot(c, 2, 0, 3.8);
-          line(c, "rgba(255,255,255,.8)", 0.8, [-10, -1.4], [44, -1.4]);
-          line(c, "rgba(255,255,255,.8)", 0.8, [-10, 1.4], [44, 1.4]);
-          c.fillStyle = CAST.youthOrange.skin;
-          dot(c, 2 + Math.sin(t * 12) * 1.5, 4 + Math.cos(t * 12) * 4, 5.2);
-        });
-        const s = Math.sin(t * 3.15);
-        person(c, CAST.youthPurple, 28, GROUND, 0.63, { turn: s * 0.7, arms: [1.5 + s * 1.1, 1.5 - s * 1.1], jump: beat * 7, lean: s * 0.12, stride: t * 6.3, pace: 0.8, smile: true });
+        guitarist(c, -23, t);
+        const k = loop(t, 4);
+        person(c, CAST.youthPurple, 21, GROUND + 2, K, { ...play(k, GROOVE), open: true, smile: true, blink: blink(t, 2) }, NIGHT);
         for (let i = 0; i < 5; i++) {
-          const k = loop(t / 3 + i / 5, 1);
-          c.globalAlpha = Math.sin(k * Math.PI);
-          note(c, (i - 2) * 19 + Math.sin(k * 6 + i) * 6, 56 - k * 44, 9.5, NEON[i], i % 2 === 0);
+          const q = loop(t / 3 + i / 5, 1);
+          c.globalAlpha = Math.sin(q * Math.PI);
+          note(c, (i - 2) * 15 + Math.sin(q * 6 + i) * 5, 40 - q * 34, 7.5, NEON[i], i % 2 === 0);
           c.globalAlpha = 1;
         }
       },
     },
-    // Өөрийнхөө зургийг авах найзууд
-    {
-      w: 92,
-      rank: 3,
-      live: (c, t) => {
-        const flash = pulse(loop(t, 4), 2, 2.35, 0.08);
-        person(c, CAST.lady, -19, GROUND, 0.6, { turn: 0.25, arms: [0.5, 1.0], smile: true, lean: 0.07 });
-        person(c, CAST.youthBlue, 17, GROUND + 1, 0.62, {
-          turn: -0.2, arms: [0.8, 2.15], smile: true, lean: -0.05,
-          hold: [null, (x, y) => { c.fillStyle = "#111827"; c.beginPath(); c.roundRect(x - 4.5, y - 13, 9, 15, 2); c.fill(); c.fillStyle = "#8fe9ff"; c.fillRect(x - 3.2, y - 11.4, 6.4, 11); }],
-        });
-        if (flash > 0) {
-          c.fillStyle = `rgba(255,255,255,${flash})`;
-          twinkle(c, 33, 57, 26, flash);
-        }
-      },
-    },
-    // Сагсан бөмбөг
-    {
-      w: 56,
-      rank: 4,
-      live: (c, t) => {
-        const hop = Math.abs(Math.cos(t * 5));
-        person(c, CAST.childGreen, -8, GROUND, 0.6, { turn: 0.5, arms: [0.5, 0.9 + hop * 0.35], smile: true, blink: blink(t, 4) });
-        const y = mix(GROUND - 4, 80, hop);
-        c.fillStyle = "#ff8a3c";
-        dot(c, 17, y, 6);
-        c.strokeStyle = "#8a3f12";
-        c.lineWidth = 0.8;
-        c.beginPath();
-        c.arc(17, y, 6, 0, TAU);
-        c.moveTo(11, y);
-        c.lineTo(23, y);
-        c.moveTo(17, y - 6);
-        c.lineTo(17, y + 6);
-        c.stroke();
-      },
-    },
+    { w: 60, rank: 2, live: selfie },
+    { w: 38, rank: 3, live: dribble },
   ],
   back: (c, w, t) => {
     // Прожекторын туяа
@@ -471,32 +611,5 @@ export const zaluuchuud: Scene = {
       c.globalAlpha = 1;
     });
   },
-  // Скейтбордчин хоёр тийш гулсаж, үсэрнэ
-  front: (c, w, t) => {
-    const lap = (w + 120) / 62;
-    const k = loop(t, lap * 2);
-    const right = k < lap;
-    const x = right ? -60 + k * 62 : w + 60 - (k - lap) * 62;
-    const jump = Math.max(0, Math.sin(loop(t, 3.4) * 2.2 - 1.2)) * 24 * (loop(t, 3.4) < 2 ? 1 : 0);
-    c.fillStyle = "rgba(0,0,0,.4)";
-    dot(c, x, HEIGHT - 5, 22 - jump * 0.4, 3.2);
-    c.save();
-    c.translate(x, HEIGHT - 6 - jump);
-    c.rotate((right ? -1 : 1) * jump * 0.008);
-    c.strokeStyle = "#ffe14d";
-    c.lineWidth = 3;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(-22, -9);
-    c.quadraticCurveTo(-18, -5, -13, -5);
-    c.lineTo(13, -5);
-    c.quadraticCurveTo(18, -5, 22, -9);
-    c.stroke();
-    for (const wx of [-12, 12]) {
-      c.fillStyle = "#ff4fd8";
-      dot(c, wx, -1.6, 3);
-    }
-    person(c, CAST.youthBlue, 0, -6, 0.62, { turn: right ? 0.8 : -0.8, arms: [1.35 + jump * 0.03, 1.35 + jump * 0.03], lean: (right ? 1 : -1) * 0.08, smile: jump > 3 }, "rgba(0,0,0,0)");
-    c.restore();
-  },
+  front: skater,
 };

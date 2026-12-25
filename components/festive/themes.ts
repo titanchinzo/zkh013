@@ -28,8 +28,6 @@ export type Theme = {
   pillTone: string;
   /** Баярын өдрөө салют */
   fireworks?: boolean;
-  /** Хөдөлгөөнт зураг нь картад өндөр */
-  tall?: boolean;
   photos?: Photo[];
 };
 
@@ -154,7 +152,6 @@ export const THEMES: Record<HolidayId, Theme> = {
     cap: art("cap-lotus", 48, 12),
     cardTone: "border-amber-300/50 from-red-950 via-rose-950 to-amber-950",
     pillTone: "border-amber-300/60 from-red-900/90 to-amber-800/90",
-    tall: true,
     photos: [AMARBAYASGALANT, ERDENE_ZUU, SUVARGA],
   },
   naadam: {

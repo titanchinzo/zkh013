@@ -75,17 +75,25 @@ export async function Hero({ odor }: { odor: string | null }) {
       id={festive.id}
       year={festive.year}
       kind="card"
-      className={cn("relative mx-auto w-full max-w-md rounded-2xl border border-white/25 shadow-lg shadow-black/50 md:hidden", THEMES[festive.id].tall ? "h-44" : "h-28")}
+      className="relative mx-auto h-44 w-full max-w-md rounded-2xl border border-white/25 shadow-lg shadow-black/50 md:hidden"
     />
   );
   const buddha = festive?.id === "burhan-bagsh";
+  const greeting = festive && festive.id !== game?.id;
+  // Туузны өндөр: хүмүүс нь тод харагдахаар том, гэхдээ бичиг, товчтойгоо (570px; short дээр --tight-аар бага) эхний
+  // дэлгэцэд багтана. Бурхан багштай өдөр, босоо бичигт зай бага
+  const scene = buddha
+    ? "clamp(96px, 18vh, 170px)"
+    : mgl
+      ? "clamp(96px, 22vh, 215px)"
+      : "clamp(96px, min(26vh, 100vh - 570px + var(--tight, 0px)), 240px)";
 
   return (
     <section
       id="hero"
-      className="relative min-h-screen flex items-center justify-center overflow-hidden tactical-grid bg-black"
+      className="relative min-h-screen flex items-center justify-center overflow-hidden tactical-grid bg-black short:[--tight:56px]"
       // Баярын хөдөлгөөнт зургийн өндөр — агуулга, слайдын цэгүүд түүнээс дээш байрлана
-      style={{ "--scene": "clamp(96px, 18vh, 170px)" } as CSSProperties}
+      style={{ "--scene": scene } as CSSProperties}
     >
       <HeroSlideshow slides={slides} newsLabel={t("МЭДЭЭ")} vertical={mgl} scene={Boolean(festive)} />
       {/* Бичиг тод харагдуулах бараан давхарга; баярын гэрэл зурагтай үед захаараа гэгээтэй — нутаг ус харагдана */}
@@ -107,26 +115,30 @@ export async function Hero({ odor }: { odor: string | null }) {
       ) : (
       // Захын зай нь доорх слайдын цэгүүд, зургийн эзний холбоосыг халхалж болох тул товшилтыг зөвхөн агуулга нь авна
       <div className={cn("pointer-events-none relative z-30 container mx-auto px-4 text-center", festive && "pt-28 pb-24 md:pb-[calc(var(--scene)+5.5rem)] lg:pb-[calc(var(--scene)+1rem)]")}>
-        <div className="pointer-events-auto max-w-4xl mx-auto space-y-6 animate-fade-in-up">
+        <div className={cn("pointer-events-auto max-w-4xl mx-auto space-y-6 animate-fade-in-up", festive && "short:space-y-3.5")}>
           {card}
           {buddha && <Buddha className="mx-auto max-md:hidden" />}
-          {festive && festive.id !== game?.id && (
-            <p
-              data-bayar="greeting"
-              className={cn(
-                "mx-auto flex w-fit items-center gap-2 rounded-3xl border bg-gradient-to-r px-4 py-1.5 text-sm font-semibold text-balance text-white shadow-lg shadow-black/40",
-                THEMES[festive.id].pillTone
+          {(greeting || game) && (
+            <div className="mx-auto flex w-fit max-w-full flex-col gap-6 lg:flex-row lg:gap-3">
+              {greeting && (
+                <p
+                  data-bayar="greeting"
+                  className={cn(
+                    "mx-auto flex w-fit items-center gap-2 rounded-3xl border bg-gradient-to-r px-4 py-1.5 text-sm font-semibold text-balance text-white shadow-lg shadow-black/40",
+                    THEMES[festive.id].pillTone
+                  )}
+                >
+                  <FestiveIcon festive={festive} />
+                  {festive.title}
+                </p>
               )}
-            >
-              <FestiveIcon festive={festive} />
-              {festive.title}
-            </p>
+              {game && <SnowPill game={game} href={odor ? `/togloom?odor=${encodeURIComponent(odor)}` : "/togloom"} />}
+            </div>
           )}
-          {game && <SnowPill game={game} href={odor ? `/togloom?odor=${encodeURIComponent(odor)}` : "/togloom"} />}
           {/* Дарахад "Ангийн тухай" хэсэгт Р.Гаваагийн намтар нээгдэнэ (components/unit-history.tsx) */}
           <a
             href="#hun-gavaa"
-            className="inline-block px-4 py-1 border border-primary bg-primary/20 hover:bg-primary/35 transition-colors text-white text-sm font-semibold tracking-widest mb-4"
+            className={cn("inline-block px-4 py-1 border border-primary bg-primary/20 hover:bg-primary/35 transition-colors text-white text-sm font-semibold tracking-widest mb-4", festive && "short:mb-2")}
           >
             ХОШУУЧ ГЕНЕРАЛ Р.ГАВААГИЙН НЭРЭМЖИТ
           </a>
@@ -140,7 +152,7 @@ export async function Hero({ odor }: { odor: string | null }) {
             Эх орны бүрэн эрхт байдал, аюулгүй байдлыг хамгаалах, иргэдийн амь нас, эд хөрөнгийг хамгаалахад
             зориулагдсан.
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+          <div className={cn("flex flex-col sm:flex-row items-center justify-center gap-4 pt-4", festive && "short:pt-1")}>
             <a
               href="#contact"
               className="inline-flex items-center justify-center h-12 px-8 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-semibold transition-all"

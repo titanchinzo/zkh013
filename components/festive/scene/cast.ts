@@ -1,76 +1,79 @@
 import type { Look } from "@/components/festive/scene/people";
+import type { BuildId } from "@/components/festive/scene/skeleton";
 
-// Баярын зургийн дүрүүд: хэн юу өмссөн. Хувцасны өнгө, малгай, үс — зурдаг нь people.ts.
+// Баярын зургийн дүрүүд: хэн, ямар биетэй (build), юу өмссөн. Хувцас, малгай, үсийг зурдаг нь people.ts, head.ts.
 
-const SKIN = "#f9d3b0";
-const FAIR = "#fbdcc0";
-const TAN = "#f0bf96";
-const BLACK = "#2f2220";
-const BROWN = "#5b3a29";
-const GREY = "#c9c6c4";
+const SKIN = "#eebd96";
+const FAIR = "#f4cba9";
+const TAN = "#dda479";
+const BLACK = "#2a1f1e";
+const BROWN = "#4f3325";
+const GREY = "#bdb9b6";
 const WHITE = "#f3f0ec";
 
-const summer = (main: string, dark: string, sash: string, trim = "#ffd166", skin = SKIN): Look => ({ wear: "deel", skin, hand: skin, main, dark, trim, sash });
-const winter = (main: string, dark: string, sash: string, fur: string, furDark: string, hand: string, skin = SKIN): Look => ({ wear: "deel", skin, hand, main, dark, trim: "#ffd166", sash, fur, furDark });
-const shirt = (main: string, dark: string, legs: string, skin = SKIN): Look => ({ wear: "shirt", skin, hand: skin, main, dark, trim: "rgba(255,255,255,.55)", sash: "", legs, shoe: "#f4f6fb" });
-const child = (main: string, dark: string, legs: string, skin = FAIR): Look => ({ ...shirt(main, dark, legs, skin), short: true });
+const summer = (build: BuildId, main: string, dark: string, sash: string, trim = "#ffd166", skin = SKIN): Look => ({ build, wear: "deel", skin, hand: skin, main, dark, trim, sash });
+const winter = (build: BuildId, main: string, dark: string, sash: string, fur: string, furDark: string, hand: string, skin = SKIN): Look => ({ build, wear: "deel", skin, hand, main, dark, trim: "#ffd166", sash, fur, furDark });
+const shirt = (build: BuildId, main: string, dark: string, legs: string, skin = SKIN): Look => ({ build, wear: "shirt", skin, hand: skin, main, dark, trim: "rgba(255,255,255,.55)", sash: "", legs, shoe: "#f4f6fb" });
+const child = (build: BuildId, main: string, dark: string, legs: string, skin = FAIR): Look => ({ ...shirt(build, main, dark, legs, skin), short: true });
 
 const camo: [string, string] = ["#5b6b3c", "#a89468"];
-const soldier = (skin = SKIN): Look => ({
-  wear: "coat", skin, hand: skin, main: "#7d8a53", dark: "#5b6b3c", trim: "#46522f", sash: "#4c4633", legs: "#6d7a48", shoe: "#3a3026", camo,
+const soldier = (build: BuildId, skin = SKIN): Look => ({
+  build, wear: "coat", skin, hand: skin, main: "#7d8a53", dark: "#5b6b3c", trim: "#46522f", sash: "#4c4633", legs: "#6d7a48", shoe: "#3a3026", camo,
   hat: { kind: "helmet", color: "#76834f" },
 });
 
 export const CAST = {
   // Өвлийн дээлтэй хүүхдүүд
-  boyWinter: { ...winter("#e23b45", "#b3212f", "#f4a72c", "#e9863a", "#c5642a", "#ffd166"), hat: { kind: "dome", color: "#a51c2c" } },
-  girlWinter: { ...winter("#4aa3e8", "#2b78b8", "#ff8fab", "#fffaf2", "#cbd3e2", "#ffffff", FAIR), hat: { kind: "peak", color: "#2f6fc4" }, hair: { kind: "braids", color: "#33211c" } },
-  kidWinter: { ...winter("#35a06d", "#22774e", "#ffe08a", "#8a5a3e", "#643c27", "#ffe08a"), hat: { kind: "knit", color: "#e8505b" } },
-  manWinter: { ...winter("#2f6fc4", "#1d4f97", "#ffb347", "#6b4330", "#4b2d1f", "#e8c98a"), hat: { kind: "dome", color: "#1c4e9c" } },
-  womanWinter: { ...winter("#c93a6a", "#982550", "#7fd0a8", "#fffaf2", "#d9cbb9", "#fff1d6", FAIR), hat: { kind: "peak", color: "#a52a56" }, hair: { kind: "braids", color: "#33211c" } },
+  boyWinter: { ...winter("boy", "#d5323f", "#a01f2f", "#f4a72c", "#d97c38", "#a9562a", "#ffd166"), hat: { kind: "dome", color: "#a51c2c" } },
+  girlWinter: { ...winter("girl", "#3f97de", "#2769a6", "#ff8fab", "#fffaf2", "#cbd3e2", "#ffffff", FAIR), hat: { kind: "peak", color: "#2f6fc4" }, hair: { kind: "braids", color: "#33211c" } },
+  kidWinter: { ...winter("kid", "#2f9a67", "#1f6d48", "#ffe08a", "#8a5a3e", "#643c27", "#ffe08a", FAIR), hat: { kind: "knit", color: "#e8505b" } },
+  manWinter: { ...winter("man", "#2c67b8", "#1a4687", "#ffb347", "#6b4330", "#4b2d1f", "#d9b878"), hat: { kind: "dome", color: "#1c4e9c" } },
+  womanWinter: { ...winter("woman", "#bf3464", "#8a2049", "#7fd0a8", "#fffaf2", "#d9cbb9", "#fff1d6", FAIR), hat: { kind: "peak", color: "#a52a56" }, hair: { kind: "braids", color: "#33211c" } },
   // Өвлийн өвгөн, Цасан охин
-  frost: { ...winter("#d8323c", "#a71f2a", "#ffd34d", "#ffffff", "#d5dcea", "#ffffff"), hat: { kind: "peak", color: "#c22a34" }, beard: "#ffffff" },
-  snowMaiden: { ...winter("#8fd0f7", "#5fa6dc", "#ffffff", "#ffffff", "#cfdcf0", "#ffffff", FAIR), hat: { kind: "peak", color: "#6bb8ee" }, hair: { kind: "braids", color: "#e0b45c" } },
+  frost: { ...winter("man", "#cc2b36", "#971a25", "#ffd34d", "#ffffff", "#d5dcea", "#ffffff"), hat: { kind: "peak", color: "#c22a34" }, beard: "#ffffff" },
+  snowMaiden: { ...winter("woman", "#8fd0f7", "#5b9fd6", "#ffffff", "#ffffff", "#cfdcf0", "#ffffff", FAIR), hat: { kind: "peak", color: "#6bb8ee" }, hair: { kind: "braids", color: "#c9973f" } },
   // Зуны дээлтэй хүмүүс
-  man: { ...summer("#2f6fc4", "#1d4f97", "#ffb347"), hat: { kind: "toorts", color: "#c92f3e" }, hair: { kind: "short", color: BLACK } },
-  woman: { ...summer("#c93a6a", "#982550", "#7fd0a8", "#ffe08a", FAIR), hair: { kind: "bun", color: BLACK } },
-  girl: { ...summer("#f0803c", "#c65f22", "#5ac8c0", "#fff1d6", FAIR), hair: { kind: "braids", color: "#33211c" } },
-  boy: { ...summer("#3f9e8f", "#2a776b", "#ffd166"), hat: { kind: "toorts", color: "#2f5fb0" }, hair: { kind: "short", color: BLACK } },
+  man: { ...summer("man", "#2c67b8", "#1a4687", "#ffb347"), hat: { kind: "toorts", color: "#c92f3e" }, hair: { kind: "short", color: BLACK } },
+  woman: { ...summer("woman", "#bf3464", "#8a2049", "#7fd0a8", "#ffe08a", FAIR), hair: { kind: "bun", color: BLACK } },
+  girl: { ...summer("girl", "#e67634", "#b4561c", "#5ac8c0", "#fff1d6", FAIR), hair: { kind: "braids", color: "#33211c" } },
+  boy: { ...summer("boy", "#3a9484", "#24695e", "#ffd166"), hat: { kind: "toorts", color: "#2f5fb0" }, hair: { kind: "short", color: BLACK } },
   // Ахмадууд
-  grandpa: { ...summer("#7a4a2e", "#5a331d", "#e8a53a", "#ffd166", TAN), hat: { kind: "toorts", color: "#8a2f34" }, hair: { kind: "short", color: GREY }, beard: WHITE },
-  grandma: { ...summer("#4d6a9c", "#364d78", "#c98fd6", "#e6eefc", TAN), hair: { kind: "bun", color: GREY }, glasses: true },
-  grandpaWinter: { ...winter("#7a4a2e", "#5a331d", "#e8a53a", "#6b4330", "#4b2d1f", TAN, TAN), hat: { kind: "peak", color: "#8a2f34" }, beard: WHITE },
+  grandpa: { ...summer("grandpa", "#7a4a2e", "#55301b", "#e8a53a", "#ffd166", TAN), hat: { kind: "toorts", color: "#8a2f34" }, hair: { kind: "short", color: GREY }, beard: WHITE },
+  grandma: { ...summer("grandma", "#4d6a9c", "#33496f", "#c98fd6", "#e6eefc", TAN), hair: { kind: "bun", color: GREY }, glasses: true },
+  grandpaWinter: { ...winter("grandpa", "#7a4a2e", "#55301b", "#e8a53a", "#6b4330", "#4b2d1f", TAN, TAN), hat: { kind: "peak", color: "#8a2f34" }, beard: WHITE },
+  grandmaWinter: { ...winter("grandma", "#6b4c93", "#4a3269", "#f0b43c", "#efe6d8", "#c9b9a2", TAN, TAN), hat: { kind: "dome", color: "#4a3269" }, hair: { kind: "bun", color: GREY }, glasses: true },
   // Цэрэг
-  soldier: soldier(),
-  soldierTan: soldier(TAN),
-  soldierWoman: { ...soldier(FAIR), hat: { kind: "beret", color: "#2f5fb0" }, hair: { kind: "bun", color: BLACK } } as Look,
-  officer: { wear: "coat", skin: SKIN, hand: SKIN, main: "#2f4a3b", dark: "#1f3429", trim: "#ffd34d", sash: "#ffd34d", legs: "#26392f", shoe: "#1c1a1a", hat: { kind: "cap", color: "#2f4a3b", trim: "#141414" }, hair: { kind: "short", color: BLACK }, medals: true },
-  guard: { wear: "deel", skin: SKIN, hand: "#ffffff", main: "#c22a34", dark: "#8d1a24", trim: "#ffd34d", sash: "#ffd34d", hat: { kind: "duulga", color: "#b9c3d3", trim: "#ffd34d" } },
-  warrior: { wear: "deel", skin: TAN, hand: TAN, main: "#5a6f94", dark: "#3f5275", trim: "#ffcf4a", sash: "#a8322f", hat: { kind: "duulga", color: "#aab4c4", trim: "#e0a93a" } },
+  soldier: soldier("man"),
+  soldierTan: soldier("man", TAN),
+  soldierWoman: { ...soldier("woman", FAIR), hat: { kind: "beret", color: "#2f5fb0" }, hair: { kind: "bun", color: BLACK } } as Look,
+  officer: { build: "man", wear: "coat", skin: SKIN, hand: SKIN, main: "#2f4a3b", dark: "#1b2e24", trim: "#e9bf45", sash: "#e9bf45", legs: "#26392f", shoe: "#1c1a1a", hat: { kind: "officer", color: "#2f4a3b", trim: "#141414" }, hair: { kind: "short", color: BLACK }, medals: true },
+  guard: { build: "man", wear: "armor", skin: SKIN, hand: "#ffffff", main: "#c22a34", dark: "#861722", trim: "#ffd34d", sash: "#ffd34d", hat: { kind: "duulga", color: "#b9c3d3", trim: "#ffd34d" } },
+  warrior: { build: "man", wear: "armor", skin: TAN, hand: TAN, main: "#4d6288", dark: "#334463", trim: "#d9a63a", sash: "#a8322f", hat: { kind: "duulga", color: "#aab4c4", trim: "#e0a93a" } },
   // Наадам
-  wrestlerRed: { wear: "wrestler", skin: "#eebc92", hand: "#eebc92", main: "#d8323c", dark: "#a71f2a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#c92f3e" }, hair: { kind: "short", color: BLACK } },
-  wrestlerBlue: { wear: "wrestler", skin: "#e8b286", hand: "#e8b286", main: "#2a6fd0", dark: "#1c4f9a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#2f5fb0" }, hair: { kind: "short", color: BLACK } },
-  jockeyRed: { ...child("#e8434f", "#b92a37", "#3b5fa8"), hat: { kind: "cap", color: "#ffd23f", trim: "#e8434f" }, hair: { kind: "short", color: BLACK } },
-  jockeyBlue: { ...child("#3a86e0", "#2563ad", "#e8434f"), hat: { kind: "cap", color: "#ff7f50", trim: "#2563ad" }, hair: { kind: "short", color: BLACK } },
-  jockeyGreen: { ...child("#38b27a", "#24875a", "#6a4fc0"), hat: { kind: "cap", color: "#ffffff", trim: "#38b27a" }, hair: { kind: "short", color: BLACK } },
+  wrestlerRed: { build: "wrestler", wear: "wrestler", skin: "#dfa377", hand: "#dfa377", main: "#d8323c", dark: "#a71f2a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#c92f3e" }, hair: { kind: "short", color: BLACK } },
+  wrestlerBlue: { build: "wrestler", wear: "wrestler", skin: "#d5976b", hand: "#d5976b", main: "#2a6fd0", dark: "#1c4f9a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#2f5fb0" }, hair: { kind: "short", color: BLACK } },
+  jockeyRed: { ...child("kid", "#e8434f", "#b92a37", "#3b5fa8"), hat: { kind: "cap", color: "#ffd23f", trim: "#e8434f" }, hair: { kind: "short", color: BLACK } },
+  jockeyBlue: { ...child("kid", "#3a86e0", "#2563ad", "#e8434f"), hat: { kind: "cap", color: "#ff7f50", trim: "#2563ad" }, hair: { kind: "short", color: BLACK } },
+  jockeyGreen: { ...child("kid", "#38b27a", "#24875a", "#6a4fc0"), hat: { kind: "cap", color: "#ffffff", trim: "#38b27a" }, hair: { kind: "short", color: BLACK } },
   // Зуны хүүхдүүд
-  childYellow: { ...child("#ffc93c", "#e6a817", "#3b78c9"), hair: { kind: "short", color: BROWN } },
-  childPink: { ...child("#ff8fb8", "#e06a98", "#ff8fb8"), skirt: true, hair: { kind: "bows", color: BLACK } },
-  childGreen: { ...child("#5cc98a", "#3aa069", "#4a5a9c"), hair: { kind: "short", color: BLACK } },
-  childPurple: { ...child("#a78bfa", "#7f63d6", "#a78bfa"), skirt: true, hair: { kind: "braids", color: BROWN } },
+  childYellow: { ...child("boy", "#ffc93c", "#dd9c12", "#3b78c9"), hair: { kind: "short", color: BROWN } },
+  childPink: { ...child("girl", "#ff8fb8", "#dd6592", "#ffffff"), skirt: true, hair: { kind: "bows", color: BLACK } },
+  childGreen: { ...child("boy", "#5cc98a", "#349a62", "#4a5a9c"), hair: { kind: "short", color: BLACK } },
+  childPurple: { ...child("girl", "#a78bfa", "#775bd0", "#ffffff"), skirt: true, hair: { kind: "braids", color: BROWN } },
+  toddler: { ...child("kid", "#ffc93c", "#dd9c12", "#3b78c9"), hair: { kind: "short", color: BROWN } },
   // Гэр бүл
-  dad: { ...shirt("#4f8fd6", "#356fb3", "#3d4a63"), hair: { kind: "short", color: BLACK } },
-  mom: { ...shirt("#f0708a", "#cf4f6b", "#f0708a", FAIR), skirt: true, hair: { kind: "long", color: BROWN } },
+  dad: { ...shirt("man", "#4f8fd6", "#3067a6", "#3d4a63"), shoe: "#5a3a2a", hair: { kind: "short", color: BLACK } },
+  mom: { ...shirt("woman", "#ec6a85", "#c24762", "#f4cba9", FAIR), skirt: true, short: true, shoe: "#b83a56", hair: { kind: "long", color: BROWN } },
   // Бүсгүйчүүд
-  lady: { ...shirt("#8d6be8", "#6c4cc4", "#8d6be8", FAIR), skirt: true, hair: { kind: "long", color: BLACK } },
-  ladyMint: { ...shirt("#2fb8a6", "#1f8f80", "#2fb8a6", FAIR), skirt: true, hair: { kind: "bun", color: BROWN } },
+  lady: { ...shirt("woman", "#8d6be8", "#6243b8", "#f4cba9", FAIR), skirt: true, shoe: "#4a3390", hair: { kind: "long", color: BLACK } },
+  ladyMint: { ...shirt("woman", "#2fb8a6", "#1c8778", "#f4cba9", FAIR), skirt: true, short: true, shoe: "#17695e", hair: { kind: "bun", color: BROWN } },
   // Залуус
-  youthBlue: { ...shirt("#2f7fe0", "#1d59ab", "#2b3350"), hat: { kind: "cap", color: "#ff7a45", trim: "#d8572a" }, hair: { kind: "short", color: BLACK } },
-  youthOrange: { ...shirt("#ff7a45", "#d8572a", "#33415c"), hair: { kind: "short", color: BLACK } },
-  youthPurple: { ...shirt("#a855f7", "#7c2fd0", "#2b2f45", FAIR), hair: { kind: "long", color: "#3a2436" } },
+  youthBlue: { ...shirt("youth", "#2f7fe0", "#1d59ab", "#2b3350"), short: true, hat: { kind: "cap", color: "#ff7a45", trim: "#d8572a" }, hair: { kind: "short", color: BLACK } },
+  youthOrange: { ...shirt("youth", "#ff7a45", "#cf4f22", "#33415c"), hair: { kind: "short", color: BLACK } },
+  youthPurple: { ...shirt("woman", "#a855f7", "#742bc6", "#2b2f45", FAIR), short: true, hair: { kind: "long", color: "#3a2436" } },
   // Сурагчид, багш
-  pupilBoy: { ...shirt("#2c4a86", "#1d3566", "#27355a"), sash: "", hair: { kind: "short", color: BLACK }, bag: "#ff8a3c" },
-  pupilGirl: { ...shirt("#2c4a86", "#1d3566", "#2c4a86", FAIR), skirt: true, hair: { kind: "bows", color: BLACK }, bag: "#ff6f91" },
-  pupilSmall: { ...shirt("#2c4a86", "#1d3566", "#27355a", FAIR), hair: { kind: "short", color: BROWN }, bag: "#37b67c" },
-  teacher: { ...shirt("#b8406e", "#8f2c53", "#3a2f45", FAIR), skirt: true, hair: { kind: "bun", color: BROWN }, glasses: true },
+  pupilBoy: { ...shirt("boy", "#2c4a86", "#1d3566", "#27355a"), shoe: "#2a2320", hair: { kind: "short", color: BLACK }, bag: "#ff8a3c" },
+  pupilGirl: { ...shirt("girl", "#2c4a86", "#1d3566", "#ffffff", FAIR), skirt: true, shoe: "#2a2320", hair: { kind: "bows", color: BLACK }, bag: "#ff6f91" },
+  pupilSmall: { ...shirt("kid", "#2c4a86", "#1d3566", "#27355a", FAIR), shoe: "#2a2320", hair: { kind: "short", color: BROWN }, bag: "#37b67c" },
+  teacher: { ...shirt("woman", "#b8406e", "#8a2850", "#f4cba9", FAIR), skirt: true, shoe: "#5f1c37", hair: { kind: "bun", color: BROWN }, glasses: true },
 } satisfies Record<string, Look>;

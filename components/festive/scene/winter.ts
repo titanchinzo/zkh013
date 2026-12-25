@@ -1,180 +1,200 @@
-import { drawBall, drawKid, drawStars, type Pose as KidPose } from "@/components/snow/kids";
 import { lunarYearEmoji } from "@/lib/festive";
-import { drawDeer, drawDove, drawEagle, drawHorse, HORSES, orbit } from "@/components/festive/scene/animals";
+import { drawDeer, drawDove, drawEagle, HORSES, orbit, STRIDE } from "@/components/festive/scene/animals";
 import { CAST } from "@/components/festive/scene/cast";
-import { at, clamp, dot, during, fade, glow, line, loop, mix, poly, pulse, rand, shape, star, type Ctx } from "@/components/festive/scene/pen";
-import type { Look } from "@/components/festive/scene/people";
-import { drawTreeLights, flag, ger, gift, hadag, handFlag, newYearTree, pine, pole, rays, smoke, snowman, steam, twinkle } from "@/components/festive/scene/props";
-import { blink, GROUND, mountains, person, sky, snowfield, stars, stream, type Env, type Scene } from "@/components/festive/scene/scene";
+import { bearing, blink, carry, cheering, idle, mirror, play, rider, waving } from "@/components/festive/scene/moves";
+import { at, dot, during, fade, glow, line, loop, mix, poly, pulse, rand, shape, star, type Ctx, type Pt } from "@/components/festive/scene/pen";
+import { grip, type Look, type Pose } from "@/components/festive/scene/people";
+import { drawTreeLights, flag, ger, gift, handFlag, newYearTree, pine, pole, rays, smoke, snowman, steam, twinkle } from "@/components/festive/scene/props";
+import { GROUND, K, mountains, person, sky, snowfield, stars, stream, type Env, type Scene } from "@/components/festive/scene/scene";
 
 // Цастай улирлын баярууд: Шинэ жил, Үндсэн хууль, Цагаан сар, Улс тунхагласан, Тусгаар тогтнол.
 
 const SNOW_SHADE = "rgba(58,82,140,.26)";
 
-// ================= Шинэ жил — цасаар шидэлцэх хүүхдүүд (тоглоомын урьдчилсан байдал), сүлд мод, Өвлийн өвгөн =================
+// ================= Шинэ жил — цасаар шидэлцэх хүүхдүүд, сүлд мод, Өвлийн өвгөн, Цасан охин =================
 
-const STILL: KidPose = { back: false, turn: 0, stride: 0, pace: 0, arm: 0, ball: 0, sit: 0, angel: 0, flap: 0, jump: 0, cheer: false, blink: false, splat: 0 };
-/** Шидэх гар: a үеэс цэнэглээд b үед шиднэ */
-const throwing = (t: number, a: number, b: number) =>
-  t < a ? {} : t < b ? { arm: during(t, a, a + 0.3), ball: 4 + 3.5 * during(t, a, b) } : { arm: -0.8 * (1 - during(t, b, b + 0.35)) };
-/** at үед оногдоод up үед босно */
-const hitAt = (t: number, at: number, up: number) =>
-  t < at || t > up + 0.3 ? {} : { sit: Math.min(during(t, at, at + 0.15), 1 - during(t, up, up + 0.25)), splat: clamp(1.5 - (t - at)) };
+// Баруун тийш харсан хүүхдийн цасаар шидэх үйлдэл: бөхийж цас атгах, бөөрөнхийлөх, далайх, шидэх, оногдох
+const READY: Pose = { turn: 0.72, bow: 0.05, squat: 0.03, arms: [[0.2, -0.66, 0.36], [0.18, -0.62, 0.42]], feet: [[0.07, -0.1, 0], [0.07, 0.12, 0]] };
+const SCOOP: Pose = { ...READY, squat: 0.3, bow: 0.95, nod: -0.3, arms: [[0, -0.74, 0.62], [0, -0.74, 0.62]], feet: [[0.07, -0.16, 0.03, 0.5], [0.07, 0.16, 0]] };
+const ROLL: Pose = { ...READY, bow: 0.1, nod: 0.24, arms: [[-0.2, -0.3, 0.48], [-0.2, -0.24, 0.48]] };
+const WIND: Pose = { ...READY, twist: -0.55, look: 0.3, bow: -0.14, arms: [[0.3, 0.44, -0.42], [0.06, 0.08, 0.82]], feet: [[0.07, -0.2, 0], [0.07, 0.24, 0.1, -0.3]] };
+const RELEASE: Pose = { ...READY, twist: 0.2, look: -0.1, bow: 0.16, arms: [[0.06, 0.66, 0.62], [0.3, -0.5, -0.1]], feet: [[0.07, -0.22, 0.02, 0.5], [0.07, 0.27, 0]] };
+const FOLLOW: Pose = { ...READY, twist: 0.4, look: -0.2, bow: 0.4, nod: -0.3, arms: [[-0.3, -0.34, 0.7], [0.4, -0.5, -0.3]], feet: [[0.07, -0.2, 0.08, 0.8], [0.07, 0.27, 0]] };
+const GUARD: Pose = { ...READY, bow: 0.12, squat: 0.08, arms: [[-0.1, 0.1, 0.5], [-0.1, 0.16, 0.46]] };
+const HIT: Pose = { ...READY, bow: -0.4, nod: -0.2, squat: 0.05, arms: [[0.6, 0.12, 0.2], [0.55, 0.2, 0.24]], feet: [[0.1, -0.3, 0], [0.07, 0, 0.1, -0.2]] };
+const WIPE: Pose = { ...READY, bow: 0.1, nod: 0.2, arms: [[-0.12, 0.16, 0.36], [-0.12, 0.12, 0.38]] };
+const LAUGH: Pose = { turn: 0.3, arms: [[0.32, 0.82, 0.12], [0.32, 0.82, 0.12]] };
 
-/** Хоёр хүүхэд ээлжлэн шидэлцэнэ; хэсэг бүр 8 секунд */
-function duel(c: Ctx, time: number, gap: number, k: number, kids: [number, number]) {
-  const t = loop(time, 8);
-  const [xa, xb] = [-gap / 2, gap / 2];
-  const kid = (side: 0 | 1, index: number, x: number, pose: Partial<KidPose>, i: number) =>
-    at(c, x, GROUND - 2, k, () => {
-      c.fillStyle = SNOW_SHADE;
-      dot(c, 0, -1, 22, 6);
-      const p = { ...STILL, turn: side ? -0.8 : 0.8, blink: blink(time, i), ...pose };
-      drawKid(c, side, index, p);
-      if (p.sit > 0.6) drawStars(c, time * 1000);
-    });
-  const laugh = pulse(t, 6.7, 8, 0.25);
-  const joy = laugh > 0.3 ? { cheer: true, turn: 0, jump: Math.abs(Math.sin(time * 7)) * 9 * laugh } : {};
-  kid(0, kids[0], xa, { ...throwing(t, 0.3, 1.3), ...hitAt(t, 4.9, 6.4), ...joy }, 0);
-  kid(1, kids[1], xb, { ...hitAt(t, 1.95, 3.4), ...throwing(t, 3.6, 4.3), ...joy }, 1);
-  const fly = (from: number, to: number, a: number, b: number) => {
-    if (t < a || t > b) return;
-    const q = (t - a) / (b - a);
-    drawBall(c, mix(from, to, q), GROUND - 2 - k * (mix(74, 66, q) + Math.sin(q * Math.PI) * 46), 5.2 * k);
-  };
-  fly(xa + 12 * k, xb - 4 * k, 1.3, 1.95);
-  fly(xb - 12 * k, xa + 4 * k, 4.3, 4.9);
-  // Оногдох мөчийн цасны цацраг
-  for (const [x, hit] of [[xb, 1.95], [xa, 4.9]]) {
-    const q = (t - hit) / 0.55;
-    if (q < 0 || q > 1) continue;
-    c.fillStyle = `rgba(255,255,255,${1 - q})`;
-    for (let i = 0; i < 11; i++) dot(c, x + Math.cos(i * 2.4) * q * 26 * (0.5 + rand(i)), GROUND - 2 - k * 66 + Math.sin(i * 2.4) * q * 20 + q * q * 12, 2.4 * (1 - q * 0.6));
+const FIGHT = 9.4;
+/** Түрүүлж шидэгч, хариу шидэгч хоёрын үйлдэл; шидсэн, оногдсон мөч */
+const FIRST: [number, Pose][] = [[0, READY], [0.6, SCOOP], [1, SCOOP], [1.5, ROLL], [2, ROLL], [2.35, WIND], [2.55, WIND], [2.7, RELEASE], [2.95, FOLLOW], [3.5, READY], [5.6, READY], [5.85, GUARD], [6.12, GUARD], [6.26, HIT], [6.5, HIT], [6.9, WIPE], [7.3, WIPE], [7.6, LAUGH], [8.9, LAUGH], [FIGHT, READY]];
+const SECOND: [number, Pose][] = [[0, READY], [2.6, READY], [2.85, GUARD], [3.1, GUARD], [3.24, HIT], [3.5, HIT], [3.9, WIPE], [4.2, WIPE], [4.6, SCOOP], [4.9, SCOOP], [5.2, ROLL], [5.4, ROLL], [5.65, WIND], [5.76, WIND], [5.9, RELEASE], [6.15, FOLLOW], [6.7, READY], [7.4, READY], [7.7, LAUGH], [8.9, LAUGH], [FIGHT, READY]];
+const THROWS = [{ from: 0, a: 1, b: 2.68, hit: 3.18 }, { from: 1, a: 4.9, b: 5.88, hit: 6.2 }] as const;
+
+function snowball(c: Ctx, x: number, y: number, r: number) {
+  c.fillStyle = "#c2d3ef";
+  dot(c, x, y, r);
+  c.fillStyle = "#ffffff";
+  dot(c, x - r * 0.16, y - r * 0.18, r * 0.8);
+}
+
+/** Хоёр хүүхэд ээлжлэн цасаар шидэлцэнэ */
+function snowFight(c: Ctx, time: number, gap: number, looks: [Look, Look], y = GROUND + 2) {
+  const t = loop(time, FIGHT);
+  const places = [-gap / 2, gap / 2];
+  const hands: Pt[] = [];
+  looks.forEach((look, i) => {
+    const throwing = THROWS[i];
+    const laugh = pulse(t, 7.6, 9, 0.3);
+    const ball = (x: number, yy: number) => snowball(c, x, yy, 3.4);
+    let p: Pose = { ...play(t, i ? SECOND : FIRST), blink: blink(time, i), smile: laugh > 0.4 || (t > throwing.hit && t < throwing.hit + 1.2), jump: Math.abs(Math.sin(time * 6.4 + i)) * 9 * laugh, open: laugh > 0.4 };
+    if (t > throwing.a && t < throwing.b) p.hold = [ball, null];
+    const still: Pose = i ? mirror(RELEASE) : RELEASE;
+    const [hx, hy] = grip(look, still, i ? 1 : 0);
+    hands.push([places[i] + hx * K, y + hy * K]);
+    if (i) p = mirror(p);
+    person(c, look, places[i], y, K, p, SNOW_SHADE);
+  });
+  for (const { from, b, hit } of THROWS) {
+    const to: Pt = [places[1 - from] + (from ? 4 : -4), y - 44 * K];
+    const q = (t - b) / (hit - b);
+    if (q > 0 && q < 1) snowball(c, mix(hands[from][0], to[0], q), mix(hands[from][1], to[1], q) - Math.sin(q * Math.PI) * 9, 2.6);
+    // Оногдох мөчийн цасны цацраг
+    const s = (t - hit) / 0.7;
+    if (s < 0 || s > 1) continue;
+    c.fillStyle = `rgba(255,255,255,${1 - s * s})`;
+    for (let i = 0; i < 16; i++) dot(c, to[0] + Math.cos(i * 2.4) * s * 17 * (0.4 + rand(i)), to[1] + Math.sin(i * 2.4) * s * 13 + s * s * 14, (1.7 - s) * (0.7 + rand(i + 4)));
   }
 }
 
-const TREE = { x: 0, y: GROUND - 2, h: 80 };
+const TREE = { x: 3, y: 96, h: 84 };
 
-/** Өвлийн өвгөний чарга, хоёр буга */
+/** Өвлийн өвгөний чарга, хоёр буга; хэмжээ нь хүмүүстэй адил нэгжтэй */
 function sleigh(c: Ctx, t: number) {
-  for (const [x, nose] of [[34, false], [66, true]] as const) {
-    line(c, "#c2343c", 1.2, [x - 42, -14], [x + 2, -23]);
-    at(c, x, 0, 0.62, () => drawDeer(c, { phase: t * 8 + x, pace: 1 }, nose));
+  for (const [x, nose] of [[92, false], [152, true]] as const) {
+    line(c, "#c2343c", 1.6, [x - 74, -28], [x + 26, -46]);
+    at(c, x, 0, 1, () => drawDeer(c, { phase: t * 1.15 + x * 0.004, kind: "canter" }, nose));
   }
-  at(c, -22, -7, 0.52, () => person(c, CAST.frost, 6, 6, 1, { turn: 0.6, body: "seated", arms: [0.6, 1.9 + Math.sin(t * 6) * 0.25], smile: true }));
+  // Бэлэгтэй шуудай
   c.fillStyle = "#8a5a34";
-  dot(c, -40, -20, 10, 11);
+  dot(c, -31, -40, 15, 17);
   c.fillStyle = "#6b4326";
-  dot(c, -40, -30.5, 4, 2.4);
-  c.fillStyle = "#c22a34";
-  shape(c, "M-50 -20 Q-50 -6 -40 -5 L-6 -5 Q4 -6 5 -19 Q-2 -16 -8 -12 L-34 -12 Q-42 -14 -44 -24 Q-50 -25 -50 -20 Z");
+  dot(c, -31, -57, 6, 3.4);
+  at(c, -4, 0, 1, () => person(c, CAST.frost, 0, 0, 1, { turn: 0.7, seat: 24, arms: [[0.3, 0.6 + Math.sin(t * 6) * 0.1, 0.4], [-0.1, -0.35, 0.6]], smile: true }, "rgba(0,0,0,0)"));
+  c.fillStyle = fade(c, 0, -40, 0, -6, "#d8323c", "#8f1822");
+  shape(c, "M-52 -44 Q-54 -8 -38 -7 L22 -7 Q36 -9 38 -34 Q28 -28 18 -19 L-26 -19 Q-40 -22 -43 -46 Q-50 -52 -52 -44 Z");
   c.strokeStyle = "#ffd34d";
-  c.lineWidth = 1.8;
+  c.lineWidth = 2.4;
   c.lineCap = "round";
   c.beginPath();
-  c.moveTo(-48, 0.5);
-  c.lineTo(4, 0.5);
-  c.quadraticCurveTo(12, 0, 11, -8);
-  c.moveTo(-36, 0);
-  c.lineTo(-34, -5);
-  c.moveTo(-8, 0);
-  c.lineTo(-10, -5);
+  c.moveTo(-50, 1);
+  c.lineTo(34, 1);
+  c.quadraticCurveTo(48, 0, 47, -15);
+  c.moveTo(-34, 0);
+  c.lineTo(-32, -7);
+  c.moveTo(18, 0);
+  c.lineTo(16, -7);
   c.stroke();
 }
 
 export const shineJil: Scene = {
-  pose: 1.55,
+  pose: 2.62,
   sky: (c, w) => {
     sky(c, w, "#131c4d", "#3f4590", "#d58ba0");
     stars(c, w, Math.round(w / 9));
     // Хавирган сар
-    const x = w * 0.86;
+    const x = w * 0.9;
     c.fillStyle = "rgba(255,244,205,.16)";
-    dot(c, x, 22, 17);
+    dot(c, x, 17, 14);
     c.save();
     c.beginPath();
     c.rect(0, 0, w, 60);
-    c.arc(x + 4, 20, 7.6, 0, 7);
+    c.arc(x + 3.4, 15.4, 6.2, 0, 7);
     c.clip("evenodd");
     c.fillStyle = "#fff3c4";
-    dot(c, x, 22, 8.6);
+    dot(c, x, 17, 7);
     c.restore();
     mountains(c, w, "#6b78b8", 40, 90, "#e6ecff", 92, 3);
   },
   ground: (c, w, { card }) => {
     snowfield(c, w);
-    for (let i = 0, x = 6; x < w; i++, x += 26 + rand(i) * 46) if (card || rand(i + 7) > 0.35) pine(c, x, 93 + rand(i + 3) * 2, 26 + rand(i + 1) * 22, i);
+    for (let i = 0, x = 6; x < w; i++, x += 26 + rand(i) * 46) if (card || rand(i + 7) > 0.35) pine(c, x, 92 + rand(i + 3) * 2, 22 + rand(i + 1) * 20, i);
   },
   acts: [
-    { w: 112, rank: 4, still: (c) => ger(c, 0, GROUND - 4, 92), live: (c, t) => smoke(c, 0, GROUND - 60, 62, t) },
-    { w: 190, rank: 1, live: (c, t) => duel(c, t, 142, 0.6, [0, 1]) },
+    { w: 88, rank: 4, still: (c) => ger(c, 0, 95, 76), live: (c, t) => smoke(c, 0, 50, 52, t) },
+    { w: 118, rank: 2, live: (c, t) => snowFight(c, t, 88, [CAST.boyWinter, CAST.girlWinter]) },
     {
       w: 104,
-      rank: 2,
+      rank: 1,
       still: (c) => {
         newYearTree(c, TREE);
-        gift(c, -31, GROUND + 1, 14, "#e2404a", "#ffd34d");
-        gift(c, 29, GROUND + 2, 17, "#3a86e0", "#ffffff");
-        gift(c, 42, GROUND + 3, 10, "#38b27a", "#ff8fab");
+        gift(c, -13, GROUND, 12, "#3a86e0", "#ffffff");
+        gift(c, 9, GROUND + 1, 15, "#e2404a", "#ffd34d");
+        gift(c, 20, GROUND + 3, 9, "#38b27a", "#ff8fab");
       },
-      live: (c, t) => drawTreeLights(c, TREE, t * 1000),
+      live: (c, t) => {
+        drawTreeLights(c, TREE, t * 1000);
+        const hail = pulse(loop(t, 7), 1, 5, 0.6);
+        const staff = (x: number) => {
+          line(c, "#a67c43", 2.4, [x, 1], [x, -100]);
+          line(c, "#dcb878", 0.8, [x - 0.5, 0], [x - 0.5, -98]);
+          c.fillStyle = "#eaf6ff";
+          star(c, x, -105, 7.4, t * 0.6);
+        };
+        const wave = waving(t);
+        person(c, CAST.frost, -34, GROUND + 3, K, { ...idle(t), turn: 0.22, arms: [[0.24, -0.34, 0.42, 0.5], [mix(0.13, wave[0], hail), mix(-0.95, wave[1], hail), mix(0.1, wave[2], hail)]], hold: [staff, null], smile: hail > 0.5, open: hail > 0.3 }, SNOW_SHADE);
+        person(c, CAST.snowMaiden, 38, GROUND + 2, K, { ...idle(t, 1), turn: -0.3, arms: [[-0.18, -0.24 + Math.sin(t * 9) * 0.03, 0.46], [-0.18, -0.2 - Math.sin(t * 9) * 0.03, 0.46]], open: "flat", smile: true }, SNOW_SHADE);
+      },
     },
-    { w: 60, rank: 5, live: (c, t) => snowman(c, 0, GROUND, 58, Math.sin(t * 5) * 0.35 + 0.15) },
     {
-      w: 112,
+      w: 76,
       rank: 3,
       live: (c, t) => {
-        const staff = (x: number, y: number) => {
-          line(c, "#c9a25e", 3, [x + 2, y + 36], [x + 2, y - 46]);
-          c.fillStyle = "#eaf6ff";
-          star(c, x + 2, y - 50, 8, t);
-        };
-        person(c, CAST.frost, -24, GROUND, 0.68, { turn: 0.25, arms: [1.05, 0.5 + Math.max(0, Math.sin(t * 1.4)) * 1.9], hold: [staff, null], smile: Math.sin(t * 1.4) > 0, blink: blink(t) }, SNOW_SHADE);
-        person(c, CAST.snowMaiden, 25, GROUND + 1, 0.56, { turn: -0.25, arms: [0.5, 2.4 + Math.sin(t * 7) * 0.28], smile: true, jump: Math.abs(Math.sin(t * 3.5)) * 3 }, SNOW_SHADE);
+        snowman(c, 14, GROUND, 62, Math.sin(t * 5) * 0.3 + 0.15);
+        // Бага хүүхэд цасан хүнээ зүлгэж засна
+        const rub = Math.sin(t * 3.2);
+        person(c, CAST.kidWinter, -14, GROUND + 3, K, { ...idle(t, 2), turn: 0.8, bow: 0.12, arms: [[-0.1, 0.02 + rub * 0.12, 0.8], [-0.1, 0.02 - rub * 0.12, 0.8]], smile: Math.sin(t * 0.8) > 0 }, SNOW_SHADE);
       },
     },
-    { w: 176, rank: 6, live: (c, t) => duel(c, t + 3.7, 128, 0.52, [2, 0]) },
+    { w: 116, rank: 5, live: (c, t) => snowFight(c, t + 4.7, 80, [CAST.kidWinter, CAST.boyWinter], GROUND + 1) },
   ],
   // Буган чарга хааяа тэнгэрээр өнгөрнө
   back: (c, w, t) => {
     const k = loop(t + 9, 17) / 9;
     if (k > 1) return;
-    const x = mix(-90, w + 110, k);
-    const y = 34 - Math.sin(k * Math.PI) * 9;
+    const x = mix(-90, w + 90, k);
+    const y = 33 - Math.sin(k * Math.PI) * 8;
     c.fillStyle = "#ffe58a";
-    for (let i = 0; i < 16; i++) twinkle(c, x - 48 - i * 7, y - 2 + Math.sin(i * 1.9 + t * 3) * 4, 3.4, (1 - i / 16) * (0.5 + 0.5 * Math.sin(t * 9 + i * 2)));
-    at(c, x, y, 0.58, () => sleigh(c, t));
+    for (let i = 0; i < 16; i++) twinkle(c, x - 22 - i * 6, y - 4 + Math.sin(i * 1.9 + t * 3) * 4, 3, (1 - i / 16) * (0.5 + 0.5 * Math.sin(t * 9 + i * 2)));
+    at(c, x, y, 0.3, () => sleigh(c, t));
   },
 };
 
 // ================= Тусгаар тогтнолын өдөр — далбаатай морьтнууд цасан дундуур давхина, шонхор =================
 
 const RIDERS: [Look, keyof typeof HORSES][] = [
-  [CAST.boyWinter, "grey"],
-  [CAST.manWinter, "bay"],
-  [CAST.girlWinter, "dun"],
-  [CAST.grandpaWinter, "black"],
-  [CAST.kidWinter, "chestnut"],
+  [CAST.manWinter, "grey"],
   [CAST.womanWinter, "bay"],
+  [CAST.grandpaWinter, "dun"],
+  [CAST.boyWinter, "black"],
+  [CAST.manWinter, "chestnut"],
+  [CAST.girlWinter, "bay"],
 ];
 
-/** Давхиж яваа морьтон; banner — баруун гартаа барьсан зүйл */
-export function gallop(c: Ctx, look: Look, coat: keyof typeof HORSES, x: number, y: number, k: number, t: number, i: number, hold?: (x: number, y: number) => void, puff = "rgba(255,255,255,.75)") {
-  const phase = t * 11 + i * 1.9;
-  // Туурайнаас бургих цас, тоос
+/** Давхиж яваа морьтон, туурайнаас нь бургих цас, тоос; go — явсан зай */
+export function gallop(c: Ctx, look: Look, coat: keyof typeof HORSES, x: number, y: number, k: number, go: number, i: number, pose: Pose = {}, puff = "rgba(255,255,255,.75)") {
+  const phase = go / (STRIDE.canter * k) + i * 0.37;
   c.fillStyle = puff;
-  for (let j = 0; j < 5; j++) {
-    const q = loop(t * 2.2 + j / 5 + i * 0.3, 1);
-    c.globalAlpha = 0.8 * (1 - q);
-    dot(c, x - k * (24 + q * 34), y - k * q * 12, k * (2 + q * 6));
+  for (let j = 0; j < 6; j++) {
+    const q = loop(phase + j / 6, 1);
+    c.globalAlpha = 0.75 * (1 - q);
+    dot(c, x - k * (34 + q * 44 + (j % 2) * 12), y - k * q * 15, k * (2.6 + q * 7.4));
   }
   c.globalAlpha = 1;
   at(c, x, y, k, () => {
     c.fillStyle = "rgba(40,60,110,.2)";
-    dot(c, 0, 1, 30, 4.4);
-    drawHorse(c, HORSES[coat], { phase, pace: 1 }, () =>
-      at(c, -1, -41, 0.54, () => person(c, look, 0, 0, 1, { turn: 0.8, body: "ride", lean: 0.1, arms: [hold ? 0.5 : 0.8, hold ? 1.5 : 0.7], hold: [null, hold ?? null], smile: i % 2 === 0, blink: blink(t, i) }))
-    );
+    dot(c, 0, 1, 46, 5);
+    rider(c, look, coat, { phase, kind: "canter" }, pose);
   });
 }
 
@@ -221,20 +241,24 @@ export const tusgaarTogtnol: Scene = {
     },
   ],
   front: (c, w, t, { flag: image }) => {
+    const speed = 98;
     const items = RIDERS.map(([look, coat], i) => [
-      i * 82 + (i % 2) * 14,
-      (x: number) =>
-        gallop(c, look, coat, x, GROUND + (i % 2 ? 6 : 0), i % 2 ? 0.8 : 0.72, t, i, i % 2 ? undefined : (hx, hy) => {
-          line(c, "#e8c98a", 3.4, [hx, hy + 26], [hx, hy - 66]);
-          flag(c, image, hx, hy - 66, 62, t + i, -1);
-        }),
+      i * 104 + (i % 2) * 16,
+      (x: number) => {
+        const k = i % 2 ? 0.62 : 0.56;
+        const pose = i % 2 ? {} : bearing(t, i, (hx, hy) => {
+          line(c, "#c9a25e", 2.4, [hx - 2, hy + 34], [hx + 3, hy - 50]);
+          flag(c, image, hx + 3, hy - 50, 60, t + i, -1);
+        });
+        gallop(c, look, coat, x, GROUND + (i % 2 ? 9 : 1), k, t * speed, i, { ...pose, smile: i % 3 !== 1, blink: blink(t, i) });
+      },
     ] as const);
     // Цаад эгнээ нь түрүүлж зурагдана
-    stream(w, t, 46, [...items.filter((_, i) => i % 2 === 0), ...items.filter((_, i) => i % 2)], RIDERS.length * 82, 56);
+    stream(w, t, speed, [...items.filter((_, i) => i % 2 === 0), ...items.filter((_, i) => i % 2)], RIDERS.length * 104, 66);
   },
   back: (c, w, t) => {
-    const [x, y, right] = orbit(t, w * 0.5, 22, w * 0.32, 6, 19);
-    at(c, x, y, 0.5, () => drawEagle(c, t, "#8a94ab", "#4a5470", "#eef2fa"), !right);
+    const [x, y, right] = orbit(t, w * 0.5, 20, w * 0.32, 5, 19);
+    at(c, x, y, 0.42, () => drawEagle(c, t, "#8a94ab", "#4a5470", "#eef2fa"), !right);
   },
 };
 
@@ -268,19 +292,29 @@ function soyombo() {
   return gold;
 }
 
-/** Далбаагаа даллан баярлах хоёр хүн */
-const cheering = (looks: [Look, Look], seed: number, sizes: [number, number] = [0.62, 0.54]) => (c: Ctx, t: number, { flag: image }: Env) =>
+/** Гартаа жижиг далбаа барьж даллан баярлах хоёр хүн */
+const flagWavers = (looks: [Look, Look], seed: number) => (c: Ctx, t: number, { flag: image }: Env) =>
   looks.forEach((look, i) => {
     const n = seed + i;
-    person(c, look, i ? 22 : -21, GROUND + i, sizes[i], {
-      turn: i ? -0.25 : 0.25,
-      arms: [2.45 + Math.sin(t * 4.5 + n * 1.7) * 0.24, 0.5],
-      hold: [(x, y) => handFlag(c, image, x, y, t + n), null],
-      jump: Math.max(0, Math.sin(t * 4.5 + n)) * 4,
-      smile: true,
-      blink: blink(t, n),
+    const swing = Math.sin(t * 4.2 + n * 1.7);
+    const waver: Hold2 = (x, y) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(swing * 0.2 - 0.12);
+      handFlag(c, image, 0, 0, t + n, 25);
+      c.restore();
+    };
+    const high = [0.42 + swing * 0.08, 0.6, 0.16] as const;
+    const joy = pulse(loop(t + n * 1.3, 6), 2, 4.6, 0.4);
+    const free = [mix(0.13, 0.36 - swing * 0.08, joy), mix(-0.95, 0.72, joy), mix(0.12, 0.2, joy)] as const;
+    person(c, look, i ? 16 : -16, GROUND + 1 + i * 2, K, {
+      ...idle(t, n), turn: i ? -0.28 : 0.28,
+      arms: [high, free],
+      hold: [waver, null],
+      jump: Math.abs(Math.sin(t * 5 + n)) * 5 * joy, open: true, smile: true,
     }, SNOW_SHADE);
   });
+type Hold2 = (x: number, y: number) => void;
 
 export const undsenHuuli: Scene = {
   pose: 1.1,
@@ -291,10 +325,10 @@ export const undsenHuuli: Scene = {
   },
   ground: snowfield,
   acts: [
-    { w: 92, rank: 4, live: cheering([CAST.grandpaWinter, CAST.girlWinter], 3) },
-    { w: 88, rank: 2, live: cheering([CAST.manWinter, CAST.boyWinter], 0) },
+    { w: 62, rank: 4, live: flagWavers([CAST.grandpaWinter, CAST.girlWinter], 3) },
+    { w: 62, rank: 2, live: flagWavers([CAST.manWinter, CAST.boyWinter], 0) },
     {
-      w: 128,
+      w: 98,
       rank: 1,
       still: (c) => {
         // Тавиур, цэнхэр хавтас, нээлттэй хуудаснууд
@@ -336,15 +370,16 @@ export const undsenHuuli: Scene = {
         }
       },
     },
-    { w: 88, rank: 3, live: cheering([CAST.womanWinter, CAST.kidWinter], 7) },
-    { w: 92, rank: 5, live: cheering([CAST.kidWinter, CAST.boyWinter], 11, [0.54, 0.52]) },
-    { w: 88, rank: 6, live: cheering([CAST.womanWinter, CAST.manWinter], 13) },
+    { w: 62, rank: 3, live: flagWavers([CAST.womanWinter, CAST.kidWinter], 7) },
+    { w: 64, rank: 5, live: flagWavers([CAST.manWinter, CAST.womanWinter], 11) },
+    { w: 62, rank: 6, live: flagWavers([CAST.kidWinter, CAST.womanWinter], 13) },
+    { w: 62, rank: 7, live: flagWavers([CAST.boyWinter, CAST.grandpaWinter], 17) },
   ],
 };
 
 // ================= Улс тунхагласны баяр — Төрийн ордон, хүндэт харуул, мандаж буй далбаа, тагтаа =================
 
-const POLE = 84;
+const POLE = 88;
 export const ulsTunhaglasan: Scene = {
   pose: 7,
   sky: (c, w) => {
@@ -372,9 +407,9 @@ export const ulsTunhaglasan: Scene = {
     c.fillRect(0, 90, w, 1.6);
   },
   acts: [
-    { w: 88, rank: 3, live: cheering([CAST.womanWinter, CAST.boyWinter], 2) },
+    { w: 70, rank: 3, live: flagWavers([CAST.womanWinter, CAST.boyWinter], 2) },
     {
-      w: 236,
+      w: 232,
       rank: 1,
       still: (c) => {
         // Төрийн ордон: баганат урт байшин, шилэн хаалт, голдоо Чингис хааны хөшөө
@@ -398,7 +433,7 @@ export const ulsTunhaglasan: Scene = {
         dot(c, 0, 68, 6, 5);
         dot(c, 0, 61, 3.4);
         c.fillRect(-8, 72, 16, 14);
-        pole(c, 0, GROUND + 1, POLE, 2.2);
+        pole(c, 0, GROUND + 1, POLE, 1.8);
         c.fillStyle = "#c3ccdb";
         c.fillRect(-9, GROUND - 1, 18, 4);
       },
@@ -407,54 +442,88 @@ export const ulsTunhaglasan: Scene = {
         const k = loop(t, 22);
         const up = during(k, 0.6, 6);
         c.globalAlpha = Math.min(during(k, 0, 0.6), 1 - during(k, 21.2, 22));
-        flag(c, image, 1.2, mix(GROUND - 30, GROUND - POLE + 2, up), 48, t);
+        flag(c, image, 1.2, mix(GROUND - 34, GROUND - POLE + 2, up), 44, t);
         c.globalAlpha = 1;
-        // Хүндэт харуул: далбаа мандахад ёслоно
-        const salute = pulse(k, 0.4, 8.5, 0.5);
-        [-86, -58, 58, 86].forEach((x, i) => {
-          const side = x < 0 ? 1 : -1;
+        // Хүндэт харуул: далбаа мандахад буугаа өргөн хүндэтгэнэ
+        const salute = pulse(k, 0.4, 8.5, 0.7);
+        [-96, -62, 62, 96].forEach((x, i) => {
           const rifle = (hx: number, hy: number) => {
-            line(c, "#4a3428", 3, [hx, hy + 18], [hx, hy - 22]);
-            line(c, "#c9d2e0", 1.8, [hx, hy - 22], [hx, hy - 44]);
+            c.save();
+            c.translate(hx, hy);
+            line(c, "#5a3b28", 3, [0, 26], [0, -14]);
+            line(c, "#2f2a2c", 1.5, [0, -14], [0, -34]);
+            line(c, "#dfe6f0", 1.1, [0, -34], [0, -46]);
+            line(c, "#2f2a2c", 1.2, [0, 6], [2, 10]);
+            c.restore();
           };
-          person(c, CAST.guard, x, GROUND + 5, 0.6, {
-            turn: 0.35 * side,
-            arms: side === 1 ? [0.55, mix(0.5, 1.15, salute)] : [mix(0.5, 1.15, salute), 0.55],
-            hold: side === 1 ? [null, rifle] : [rifle, null],
-            blink: blink(t, i),
-          });
+          // Далбаа руу харж, буугаа цээжнийхээ өмнө босоо барина
+          const p: Pose = {
+            turn: 0.34, look: 0.3 * salute, nod: -0.16 * salute, blink: blink(t, i), lean: Math.sin(t * 0.9 + i) * 0.006,
+            arms: [[mix(0.14, -0.2, salute), mix(-0.9, -0.56, salute), mix(0.16, 0.4, salute)], [mix(0.1, -0.18, salute), mix(-0.72, -0.24, salute), mix(0.34, 0.4, salute)]],
+            hold: [null, rifle],
+          };
+          person(c, CAST.guard, x, GROUND + 5, 0.7, x < 0 ? p : mirror(p));
         });
       },
     },
-    { w: 88, rank: 2, live: cheering([CAST.manWinter, CAST.girlWinter], 5) },
-    { w: 92, rank: 4, live: cheering([CAST.grandpaWinter, CAST.kidWinter], 9) },
-    { w: 88, rank: 5, live: cheering([CAST.womanWinter, CAST.manWinter], 12) },
+    { w: 70, rank: 2, live: flagWavers([CAST.manWinter, CAST.girlWinter], 5) },
+    { w: 70, rank: 4, live: flagWavers([CAST.grandpaWinter, CAST.kidWinter], 9) },
+    { w: 70, rank: 5, live: flagWavers([CAST.womanWinter, CAST.manWinter], 12) },
   ],
   back: (c, w, t) => {
     for (let i = 0; i < 4 + Math.floor(w / 400); i++) {
       const x = loop(t * (20 + i * 3) + i * w * 0.29, w + 60) - 30;
-      at(c, x, 22 + rand(i) * 20 + Math.sin(t * 1.3 + i * 2) * 5, 0.5 + rand(i + 5) * 0.16, () => drawDove(c, t + i * 0.23));
+      at(c, x, 18 + rand(i) * 18 + Math.sin(t * 1.3 + i * 2) * 5, 0.38 + rand(i + 5) * 0.14, () => drawDove(c, t + i * 0.23));
     }
   },
 };
 
 // ================= Цагаан сар — золгох ёс, хадаг, ул боов, уурагтай буузтай ширээ, мандах нар, жилийн амьтан =================
 
-/** Золгох: ахмадын тохойн доогуур хоёр гараараа тулж, хадаг барина */
-const golgoh = (elder: Look, young: Look, size = 0.62) => (c: Ctx, t: number) => {
-  // Ойртоод мэхийж, буцаад зогсоно
-  const k = pulse(loop(t, 6.4), 0.6, 5.2, 1);
-  const bow = k * (0.1 + Math.sin(t * 2.6) * 0.03);
-  person(c, elder, 19 + (1 - k) * 5, GROUND, size, { turn: -0.7, arms: [mix(0.5, 1.5, k), mix(0.45, 0.9, k)], lean: -bow, smile: k > 0.6, blink: blink(t) }, SNOW_SHADE);
-  const hands: [number, number][] = [];
-  person(c, young, -19 - (1 - k) * 5, GROUND + 1, size * 0.92, {
-    turn: 0.75,
-    arms: [mix(0.6, 0.95, k), mix(0.8, 1.38, k)],
-    hold: [(x, y) => hands.push([x, y]), (x, y) => { hands.push([x, y]); if (hands.length === 2) hadag(c, [hands[0][0] + 10, hands[0][1] - 4], [hands[1][0] + 3, hands[1][1]], t); }],
-    lean: bow * 1.3,
-    smile: k > 0.6,
-    blink: blink(t, 1),
-  }, SNOW_SHADE);
+const OFFER: Pose = { turn: 0.84, bow: 0.02, arms: [[-0.08, -0.5, 0.5], [-0.08, -0.5, 0.5]] };
+const GREET: Pose = { turn: 0.84, bow: 0.16, nod: -0.05, arms: [[-0.05, -0.2, 0.7], [-0.05, -0.2, 0.7]] };
+const WAIT: Pose = { turn: 0.8, bow: 0, arms: [[0.12, -0.92, 0.2], [0.12, -0.92, 0.2]] };
+/** Хоёр гар дээр дэлгэсэн хадагны наад үзүүр: (x, y) — алга */
+export function silk(c: Ctx, x: number, y: number, t: number) {
+  const wave = (k: number) => Math.sin(t * 2.6 - k * 3.4) * k * 2;
+  for (const [dx, dy, long, color] of [[2.6, -1.4, 19, "#2b7fc8"], [0, 0, 25, "#4aa8f0"]] as const) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x + dx - 5, y + dy - 2);
+    c.quadraticCurveTo(x + dx, y + dy - 3.6, x + dx + 5, y + dy - 2);
+    for (let k = 0.2; k <= 1.01; k += 0.2) c.lineTo(x + dx + 4.6 + wave(k), y + dy + k * long);
+    for (let k = 1; k >= 0.1; k -= 0.2) c.lineTo(x + dx - 4.6 + wave(k + 0.1), y + dy + k * long);
+    c.fill();
+  }
+  c.strokeStyle = "rgba(255,255,255,.55)";
+  c.lineWidth = 0.8;
+  c.beginPath();
+  for (const dx of [-2.2, 1.6]) {
+    c.moveTo(x + dx, y + 1);
+    c.quadraticCurveTo(x + dx + wave(0.5), y + 12, x + dx + wave(1), y + 24);
+  }
+  c.stroke();
+}
+
+/** Золгох: дүү хадагтай хоёр гараараа ахмадынхаа тохойн доогуур тулж, ахмад нь дээрээс нь гараа тавина. bow — ахмад хэдий бөхийх */
+const golgoh = (elder: Look, young: Look, bow: number, shift = 0) => (c: Ctx, time: number) => {
+  const t = loop(time + shift, 7);
+  const nod = Math.sin(time * 2.4) * 0.025 * pulse(t, 1.6, 4.8, 0.5);
+  const meet = pulse(t, 0.7, 5.6, 1);
+  const smile = t > 1.4 && t < 5.6;
+  const y = GROUND + 2;
+  const a: Pose = { ...play(t, [[0.5, OFFER], [1.5, GREET], [4.8, GREET], [5.7, OFFER]]), smile, blink: blink(time, 1), open: "flat" };
+  a.bow! += nod;
+  const [xa, xb] = [mix(-19, -14.5, meet), mix(20, 15.5, meet)];
+  person(c, young, xa, y, K, a, SNOW_SHADE);
+  // Хадаг хоёр гарт нь дэлгээтэй: хажуугаасаа наад үзүүр нь унжиж харагдана
+  const [near, far] = [grip(young, a, 0), grip(young, a, 1)];
+  at(c, xa, y, K, () => silk(c, near[0] - 1, near[1] + 1, time));
+  // Ахмадын гар дүүгийнхээ шуун дээр
+  const on = (p: Pt, z: number): readonly [number, number, number] => [(xb - xa) / K - p[0] + 8, p[1] - 4.4, z];
+  const b: Pose = { ...play(t, [[0.7, WAIT], [1.6, { ...WAIT, bow, nod: -0.04 }], [4.7, { ...WAIT, bow, nod: -0.04 }], [5.6, WAIT]]), grab: [on(near, 6), on(far, -5)], touch: meet, smile, blink: blink(time), open: "flat" };
+  b.bow! -= nod * 0.6;
+  person(c, elder, xb, y, K, mirror(b), SNOW_SHADE);
 };
 
 function feast(c: Ctx) {
@@ -479,21 +548,37 @@ function feast(c: Ctx) {
     c.lineTo(x + 3, 82.6);
   }
   c.stroke();
-  // Ул боов: давхар бүр дээр нь идээ
+  // Ул боов: давхар бүр дээр нь идээ. Буузтай таваг, домботой цай, аяга
+  at(c, -27, 74, 0.66, () => boov(c));
+  at(c, 28, 74, 0.68, () => buuz(c));
+  c.fillStyle = "#b8762f";
+  shape(c, "M5 74 L4 60 Q4 57 6.4 56 L6.4 53.4 L11.6 53.4 L11.6 56 Q14 57 14 60 L13 74 Z");
+  c.fillStyle = "#e8b04a";
+  for (const y of [58.6, 64.6, 70.6]) c.fillRect(4.1, y, 9.8, 1.3);
+  dot(c, 9, 52.8, 1.6, 1.2);
+  c.strokeStyle = "#8a5520";
+  c.lineWidth = 1.3;
+  c.beginPath();
+  c.arc(14.6, 64, 3.6, -1.3, 1.3);
+  c.stroke();
+}
+
+/** Ул боов: (0, 0) — ширээний гадаргуу */
+function boov(c: Ctx) {
   for (let i = 0; i < 5; i++) {
-    const [y, half] = [71 - i * 6.6, 20 - i * 2];
+    const [y, half] = [-3 - i * 6.6, 20 - i * 2];
     c.fillStyle = "#b36a2c";
     c.beginPath();
-    c.roundRect(-22 - half, y - 3, half * 2, 6.6, 3.2);
+    c.roundRect(-half, y - 3, half * 2, 6.6, 3.2);
     c.fill();
     c.fillStyle = "#d98c44";
     c.beginPath();
-    c.roundRect(-22 - half, y - 3.4, half * 2, 5, 2.5);
+    c.roundRect(-half, y - 3.4, half * 2, 5, 2.5);
     c.fill();
     c.fillStyle = "#f0b46c";
-    for (let x = -half + 5; x <= half - 4; x += 6.4) dot(c, -22 + x, y - 1.2, 1.7, 0.9);
+    for (let x = -half + 5; x <= half - 4; x += 6.4) dot(c, x, y - 1.2, 1.7, 0.9);
   }
-  for (const [x, y, color] of [[-31, 41, "#ffffff"], [-24, 39, "#fff1cf"], [-17, 40, "#ffffff"], [-12, 42, "#ff9d5c"], [-27, 35, "#8fd3ff"], [-20, 34, "#ffffff"], [-22, 29.6, "#ff7f9f"]] as const) {
+  for (const [x, y, color] of [[-9, -33, "#ffffff"], [-2, -35, "#fff1cf"], [5, -34, "#ffffff"], [10, -32, "#ff9d5c"], [-5, -39, "#8fd3ff"], [2, -40, "#ffffff"], [0, -44.4, "#ff7f9f"]] as const) {
     c.fillStyle = color;
     c.beginPath();
     c.roundRect(x - 3.4, y - 2.6, 6.8, 5.6, 1.6);
@@ -502,12 +587,14 @@ function feast(c: Ctx) {
     c.lineWidth = 0.6;
     c.stroke();
   }
-  // Буузтай таваг
+}
+
+function buuz(c: Ctx) {
   c.fillStyle = "#dfe8f5";
-  dot(c, 23, 73, 19, 3.8);
+  dot(c, 0, -1, 19, 3.8);
   c.fillStyle = "#4a8fd6";
-  c.fillRect(5, 72.6, 36, 1.2);
-  for (const [x, y] of [[11, 69], [19, 69], [27, 69], [35, 69], [15, 63.6], [23, 63.6], [31, 63.6], [19.4, 58.6], [27, 58.6]]) {
+  c.fillRect(-18, -1.4, 36, 1.2);
+  for (const [x, y] of [[-12, -5], [-4, -5], [4, -5], [12, -5], [-8, -10.4], [0, -10.4], [8, -10.4], [-3.6, -15.4], [4, -15.4]]) {
     c.fillStyle = "#d9c9ae";
     dot(c, x, y + 0.7, 4.7, 3.7);
     c.fillStyle = "#fbf3e4";
@@ -525,6 +612,19 @@ function feast(c: Ctx) {
   }
 }
 
+/** Сүүтэй цайтай мөнгөн аяга: (x, y) — голд нь */
+export function bowl(c: Ctx, x: number, y: number, t: number) {
+  at(c, x, y, 1, () => {
+    c.fillStyle = "#e8eef8";
+    shape(c, "M-6 -5 L6 -5 Q5 2 2.4 3 L-2.4 3 Q-5 2 -6 -5 Z");
+    c.fillStyle = "#a9b8cf";
+    shape(c, "M2 -5 L6 -5 Q5 2 2.4 3 L0 3 Q3 1 2 -5 Z");
+    c.fillStyle = "#d9b48a";
+    dot(c, 0, -5, 5.6, 1.4);
+    steam(c, 0, -6, 17, t);
+  });
+}
+
 export const tsagaanSar: Scene = {
   pose: 2.6,
   sky: (c, w) => {
@@ -534,18 +634,30 @@ export const tsagaanSar: Scene = {
   ground: (c, w) => snowfield(c, w),
   // Шинийн нэгний нар мандана
   back: (c, w, t, { card }) => {
-    const x = w * (card ? 0.13 : 0.5);
-    const y = card ? 60 : 72;
+    const x = w * (card ? 0.2 : 0.5);
+    const y = card ? 38 : 66;
     rays(c, x, y, card ? 74 : 60, 16, "255,210,110", t * 0.1);
     c.fillStyle = fade(c, 0, y - 13, 0, y + 13, "#fff2b8", "#ffb347");
-    dot(c, x, y, 13);
+    dot(c, x, y, 12);
   },
   acts: [
-    { w: 104, rank: 4, still: (c) => ger(c, 0, GROUND - 4, 90), live: (c, t) => smoke(c, 0, GROUND - 58, 60, t) },
-    { w: 112, rank: 1, live: golgoh(CAST.grandpaWinter, CAST.boyWinter) },
-    { w: 108, rank: 2, still: feast, live: (c, t) => steam(c, 23, 55, 26, t) },
+    { w: 86, rank: 4, still: (c) => ger(c, 0, 95, 76), live: (c, t) => smoke(c, 0, 50, 52, t) },
+    { w: 80, rank: 1, live: golgoh(CAST.grandpaWinter, CAST.boyWinter, 0.24) },
     {
-      w: 54,
+      w: 104,
+      rank: 2,
+      live: (c, t) => {
+        // Ширээний цаана эмээ аягатай цай барьж, ач охин нь инээмсэглэнэ
+        const give = pulse(loop(t, 6), 1, 4.4, 0.8);
+        person(c, CAST.girlWinter, 21, GROUND - 6, K, { ...idle(t, 5), seat: 27, turn: -0.35, smile: give > 0.3, arms: [[-0.1, -0.5, 0.5], [-0.1, -0.5, 0.5]] }, SNOW_SHADE);
+        const p: Pose = { ...idle(t, 3), seat: 27, turn: 0.1, nod: 0.12 * give, bow: 0.1 * give, smile: give > 0.4, arms: [[-0.2, -0.36 + give * 0.14, 0.42 + give * 0.14], [-0.2, -0.36 + give * 0.14, 0.42 + give * 0.14]] };
+        person(c, CAST.grandmaWinter, -5, GROUND - 5, K, carry(CAST.grandmaWinter, p, (x, y) => bowl(c, x, y, t + 1)), SNOW_SHADE);
+        steam(c, 28, 60, 22, t);
+      },
+      over: feast,
+    },
+    {
+      w: 50,
       rank: 3,
       live: (c, t, { year }) => {
         const k = loop(t, 3.2);
@@ -556,21 +668,22 @@ export const tsagaanSar: Scene = {
         c.translate(0, GROUND - up);
         c.rotate(k < 1.6 ? Math.sin((k / 0.8) * Math.PI) * 0.12 : 0);
         c.fillStyle = "#000";
-        c.font = '36px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+        c.font = '34px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
         c.textAlign = "center";
         c.textBaseline = "alphabetic";
         c.fillText(lunarYearEmoji(year), 0, -3);
         c.restore();
       },
     },
-    { w: 112, rank: 5, live: golgoh({ ...CAST.womanWinter }, CAST.kidWinter, 0.6) },
+    { w: 78, rank: 5, live: golgoh(CAST.grandmaWinter, CAST.womanWinter, 0.02, 3) },
     {
-      w: 86,
+      w: 70,
       rank: 6,
       live: (c, t) => {
-        const box = (x: number, y: number) => gift(c, x + 7, y + 8, 19, "#e2404a", "#ffd34d");
-        person(c, CAST.girlWinter, -17, GROUND, 0.54, { turn: 0.3, arms: [1, 0.8], hold: [null, box], smile: true, jump: Math.abs(Math.sin(t * 4)) * 5 }, SNOW_SHADE);
-        person(c, CAST.kidWinter, 21, GROUND + 1, 0.52, { turn: -0.3, arms: [2.5 + Math.sin(t * 6) * 0.2, 2.5 - Math.sin(t * 6) * 0.2], smile: true, jump: Math.abs(Math.sin(t * 4 + 1)) * 6 }, SNOW_SHADE);
+        // Шинийн бэлэг: нэг нь хайрцгаа тэвэрч, нөгөө нь баярлан дэвхцэнэ
+        const p: Pose = { ...idle(t, 1), turn: 0.28, smile: true, arms: [[-0.1, -0.42, 0.44], [-0.1, -0.42, 0.44]] };
+        person(c, CAST.girlWinter, -17, GROUND + 1, K, carry(CAST.girlWinter, p, (x, y) => gift(c, x, y + 8, 18, "#e2404a", "#ffd34d")), SNOW_SHADE);
+        person(c, CAST.kidWinter, 17, GROUND + 3, K, { ...idle(t, 2), turn: -0.3, arms: cheering(t), open: true, smile: true, jump: Math.abs(Math.sin(t * 4.4)) * 9 }, SNOW_SHADE);
       },
     },
   ],

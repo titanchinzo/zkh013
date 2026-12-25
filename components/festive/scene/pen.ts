@@ -1,6 +1,7 @@
 // Баярын хөдөлгөөнт зураг, «Цасны тулаан»-ы хуваалцах энгийн зураасууд (canvas).
 
 export type Ctx = CanvasRenderingContext2D;
+export type Pt = readonly [number, number];
 export const TAU = Math.PI * 2;
 
 /** Дугуй, зууван */
@@ -32,6 +33,59 @@ export function limb(c: Ctx, x: number, y: number, angle: number, length: number
   const end = [x + Math.sin(angle) * length, y + Math.cos(angle) * length] as const;
   line(c, color, width, [x, y], end);
   return end;
+}
+
+/** Цэгүүдийг дайрсан гөлгөр муруйг замд нэмнэ; start — шинээр эхлэх, үгүй бол одоогийн цэгээс залгана */
+export function curve(c: Ctx, points: readonly Pt[], start = true) {
+  if (start) c.moveTo(...points[0]);
+  else c.lineTo(...points[0]);
+  for (let i = 0; i < points.length - 1; i++) {
+    const [p0, p1, p2, p3] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+    c.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+  }
+}
+/** Цэгүүдийг дайрсан гөлгөр битүү хэлбэр */
+export function blob(c: Ctx, points: readonly Pt[]) {
+  const n = points.length;
+  const p = (i: number) => points[(i + n) % n];
+  c.beginPath();
+  c.moveTo(...points[0]);
+  for (let i = 0; i < n; i++) c.bezierCurveTo(p(i)[0] + (p(i + 1)[0] - p(i - 1)[0]) / 6, p(i)[1] + (p(i + 1)[1] - p(i - 1)[1]) / 6, p(i + 1)[0] - (p(i + 2)[0] - p(i)[0]) / 6, p(i + 1)[1] - (p(i + 2)[1] - p(i)[1]) / 6, ...p(i + 1));
+  c.closePath();
+}
+
+const tones = new Map<string, string>();
+/** Өнгийг цайруулах (k > 0), бараантуулах (k < 0); зөвхөн #rrggbb */
+export function tone(color: string, k: number) {
+  if (!k || color.length !== 7) return color;
+  const key = color + k;
+  let made = tones.get(key);
+  if (!made) {
+    // Сүүдэр нь хар биш, гүн хүрэн ягаан тийшээ
+    const to = k > 0 ? [255, 250, 240] : [30, 16, 40];
+    const mixed = [1, 3, 5].map((i, j) => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - Math.abs(k)) + to[j] * Math.abs(k)));
+    tones.set(key, (made = `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`));
+  }
+  return made;
+}
+
+/** Хоёр үзүүр нь өөр бүдүүн мөч: гэрэл зүүн дээрээс тусаж, нөгөө тал нь сүүдэртэй. ends — үзүүрүүд нь хэр дугуй (0 — тэгш, 1 — бөөрөнхий) */
+export function bone(c: Ctx, a: Pt, ra: number, b: Pt, rb: number, color: string, dark = tone(color, -0.24), ends: readonly [number, number] = [1, 1], lit = tone(color, 0.12)) {
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  let [nx, ny] = [-Math.sin(angle), Math.cos(angle)];
+  if (nx * 0.75 + ny * 0.66 > 0) [nx, ny] = [-nx, -ny];
+  const r = Math.max(ra, rb);
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const g = c.createLinearGradient(mx + nx * r, my + ny * r, mx - nx * r, my - ny * r);
+  g.addColorStop(0, lit);
+  g.addColorStop(0.45, color);
+  g.addColorStop(1, dark);
+  c.fillStyle = g;
+  c.beginPath();
+  c.ellipse(a[0], a[1], ra * ends[0], ra, angle, Math.PI / 2, Math.PI * 1.5);
+  c.ellipse(b[0], b[1], rb * ends[1], rb, angle, -Math.PI / 2, Math.PI / 2);
+  c.closePath();
+  c.fill();
 }
 
 const shapes = new Map<string, Path2D>();

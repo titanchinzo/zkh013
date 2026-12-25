@@ -1,296 +1,437 @@
-import { dot, limb, line, poly, shape, TAU, type Ctx } from "@/components/festive/scene/pen";
+import { blob, bone, clamp, curve, dot, fade, line, loop, mix, poly, shape, TAU, tone, type Ctx, type Pt } from "@/components/festive/scene/pen";
 
-// Баярын зургийн амьтад: хажуугаасаа, баруун тийш харсан. (0, 0) — биеийн доорх газар. phase — алхааны үе (рад), pace — 0
-// зогсоо, 0.5 алхаа, 1 давхиа.
+// Баярын зургийн амьтад: хажуугаасаа, баруун тийш харсан. (0, 0) — биеийн доорх газар; хэмжээ нь хүмүүстэй адил — эрэгтэй хүний
+// өндөр 100 нэгж. Хөл нь газарт тулсан үедээ жигд ухардаг тул явах хурд нь алхмын урттай (STRIDE) таарч, гулгахгүй.
+
+export type Gait = {
+  /** Алхааны үе: 1 — дөрвөн хөл нэг эргэлт */
+  phase: number;
+  kind: "stand" | "walk" | "canter";
+};
+/** Нэг эргэлтэд явах зай */
+export const STRIDE = { stand: 1, walk: 78, canter: 146 } as const;
+const DUTY = { stand: 1, walk: 0.62, canter: 0.32 } as const;
+/** Хөл тус бүрийн үе: [хойд цаад, хойд наад, урд цаад, урд наад] */
+const BEAT = { stand: [0, 0, 0, 0], walk: [0, 0.5, 0.25, 0.75], canter: [0, 0.14, 0.4, 0.54] } as const;
+
+/** Туурайны байрлал: [урагш, өргөлт, нугаралт 0–1] */
+function hoof({ phase, kind }: Gait, leg: number, size: number): readonly [number, number, number] {
+  if (kind === "stand") return [0, 0, 0];
+  const duty = DUTY[kind];
+  const reach = STRIDE[kind] * duty * size;
+  const p = loop(phase + BEAT[kind][leg], 1);
+  if (p < duty) return [reach * (0.5 - p / duty), 0, 0];
+  const q = (p - duty) / (1 - duty);
+  const k = q * q * (3 - 2 * q);
+  const up = Math.sin(Math.min(1, q * 1.06) * Math.PI);
+  return [reach * mix(-0.5, 0.5, k) + (kind === "canter" ? Math.sin(q * Math.PI) * 6 * size : 0), up * (kind === "canter" ? 17 : 8) * size, Math.sin(Math.min(1, q * 1.25) * Math.PI)];
+}
+
+/** Хоёр үеэр нугалж хүрнэ: дунд үеийн цэг; side — 1 урагшаа, −1 хойшоо */
+function joint(a: Pt, b: Pt, l1: number, l2: number, side: 1 | -1): Pt {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const far = Math.hypot(dx, dy) || 1;
+  const d = clamp(far, Math.abs(l1 - l2) + 0.5, (l1 + l2) * 0.999);
+  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const off = Math.sqrt(Math.max(0, l1 * l1 - along * along)) * side;
+  const [ux, uy] = [dx / far, dy / far];
+  return [a[0] + ux * along + uy * off, a[1] + uy * along - ux * off];
+}
 
 type Coat = { body: string; dark: string; light: string; legs: string; hoof: string };
+/** Дөрвөн хөлт амьтны хэмжээ: мөр, ташааны үе, хөлийн урт бүдүүн */
+type Frame = {
+  size: number;
+  /** Мөрний, ташааны үе */
+  front: Pt;
+  hind: Pt;
+  /** [бугалга, шуу, шилбэ], [гуя, шилбэ, доод шилбэ] */
+  fore: readonly [number, number, number];
+  back: readonly [number, number, number];
+  thick: number;
+  /** Туурайны үе газраас */
+  fetlock: number;
+};
 
-/** Хоёр үетэй хөл: hip — ташаа, swing — урагш хойш, bend — өвдөг */
-function leg(c: Ctx, x: number, y: number, long: number, width: number, swing: number, bend: number, coat: Coat, far: boolean) {
-  const color = far ? coat.dark : coat.legs;
-  const [kx, ky] = limb(c, x, y, swing, long * 0.52, width * 1.25, color);
-  const [hx, hy] = limb(c, kx, ky, swing - bend, long * 0.46, width, color);
-  c.fillStyle = coat.hoof;
+/** Биеийн хазайлт, дээш доош хөдөлгөөн */
+type Ride = { dy: number; turn: number };
+const move = ({ phase, kind }: Gait, size: number): Ride =>
+  kind === "canter" ? { dy: (Math.sin((phase + 0.06) * TAU) * 3.4 - 2) * size, turn: Math.sin((phase - 0.17) * TAU) * 0.055 } : kind === "walk" ? { dy: Math.cos(phase * TAU * 2) * 0.7 * size, turn: Math.sin(phase * TAU * 2) * 0.008 } : { dy: 0, turn: 0 };
+const spin = ([x, y]: Pt, { dy, turn }: Ride, [ox, oy]: Pt): Pt => {
+  const [dx, dy0] = [x - ox, y - oy];
+  return [ox + dx * Math.cos(turn) - dy0 * Math.sin(turn), oy + dx * Math.sin(turn) + dy0 * Math.cos(turn) + dy];
+};
+
+function leg(c: Ctx, f: Frame, coat: Coat, gait: Gait, ride: Ride, index: number) {
+  const { size, thick } = f;
+  const hind = index < 2;
+  const near = index % 2 === 1;
+  const [ahead, up, fold] = hoof(gait, index, size);
+  const color = near ? coat.legs : tone(coat.legs, -0.3);
+  const dark = tone(color, -0.3);
+  const top = spin(hind ? f.hind : f.front, ride, [0, -50 * size]);
+  // Зогсоо үед туурай нь үеийнхээ яг доор биш: урд хөл бага зэрэг хойно, хойд хөл хойшоо
+  const stand = hind ? f.hind[0] - 5 * size : f.front[0] - 8 * size;
+  const shift = near ? 0 : 3 * size;
+  const ground: Pt = [stand + ahead + shift, -up];
+  const ankle: Pt = [ground[0] - (2.4 - fold * 5) * size, ground[1] - f.fetlock * (1 - fold * 0.18)];
+  const [a, b, d] = hind ? f.back : f.fore;
+  // Мөр, гуяны яс туурайгаа дагаж савлана
+  const swing = (hind ? 0.5 : -0.62) + (ahead / (52 * size)) * (hind ? 0.62 : 0.5);
+  const knee: Pt = [top[0] + Math.sin(swing) * a, top[1] + Math.cos(swing) * a];
+  const mid = joint(knee, ankle, b, d, hind ? -1 : 1);
+  const w = thick;
+  if (hind) {
+    bone(c, top, w * 2.9, knee, w * 1.9, color, dark);
+    bone(c, knee, w * 1.75, mid, w * 0.86, color, dark);
+  } else {
+    bone(c, top, w * 2.1, knee, w * 1.65, color, dark);
+    bone(c, knee, w * 1.5, mid, w * 0.86, color, dark);
+  }
+  bone(c, mid, w * 0.84, ankle, w * 0.66, color, dark);
+  c.fillStyle = color;
+  dot(c, ...mid, w * 0.92);
+  // Шагай, туурай
+  bone(c, ankle, w * 0.76, [mix(ankle[0], ground[0], 0.62), mix(ankle[1], ground[1], 0.62)], w * 0.62, color, dark);
   c.save();
-  c.translate(hx, hy);
-  c.rotate(-(swing - bend));
-  c.beginPath();
-  c.roundRect(-width * 0.62, -width * 0.2, width * 1.35, width * 0.85, width * 0.25);
-  c.fill();
+  c.translate(...ground);
+  c.rotate(fold * 1.05);
+  c.fillStyle = near ? coat.hoof : tone(coat.hoof, -0.3);
+  poly(c, [[-w * 0.95, 0.2], [w * 1.25, 0.2], [w * 0.72, -w * 1.35], [-w * 0.7, -w * 1.3]]);
   c.restore();
 }
 
-type Gait = { phase: number; pace: number };
-/** Дөрвөн хөл: far — цаад талынх. Давхихад урд, хойд хос хөл ээлжилнэ, алхахад зөрүүлж */
-function legs(c: Ctx, coat: Coat, { phase, pace }: Gait, front: number, hind: number, y: number, width: number, far: boolean) {
-  const run = pace > 0.6;
-  const reach = run ? 0.85 : 0.42 * Math.min(1, pace * 2);
-  const at = (shift: number) => {
-    const a = phase + shift;
-    return [Math.sin(a) * reach, Math.max(0, Math.cos(a)) * (run ? 1.25 : 0.75) * Math.min(1, pace * 2)] as const;
-  };
-  const shift = far ? (run ? 0.55 : Math.PI) : 0;
-  const [f, fb] = at(shift);
-  const [h, hb] = at(shift + (run ? Math.PI * 0.82 : Math.PI * 0.5));
-  const dx = far ? 4.5 : 0;
-  leg(c, hind + dx, y, -y, width, h * 0.9, hb * 0.9, coat, far);
-  leg(c, front + dx, y, -y, width, f, fb, coat, far);
-}
+// ---------- Морь ----------
 
-const bob = ({ phase, pace }: Gait) => (pace > 0.6 ? Math.sin(phase * 1) * 3 - 3.5 : -Math.abs(Math.sin(phase)) * 1.2 * pace);
+const HORSE: Frame = { size: 1, front: [30, -57], hind: [-25, -60], fore: [16, 20.5, 17], back: [18, 23, 19.5], thick: 3.1, fetlock: 8.6 };
 
 export type HorseLook = Coat & { mane: string; blaze?: boolean; saddle?: string; cloth?: string };
 const horse = (body: string, dark: string, light: string, mane: string, legs = body, extra: Partial<HorseLook> = {}): HorseLook => ({ body, dark, light, mane, legs, hoof: "#3a2c26", saddle: "#b5402f", cloth: "#2f6fc4", ...extra });
 export const HORSES = {
-  bay: horse("#a9643a", "#7c4526", "#c98558", "#35231c", "#8a4f2e"),
-  dun: horse("#e2b56c", "#b98c48", "#f3d49b", "#4a3428", "#c79a55", { cloth: "#c2343c", saddle: "#8a4a2a" }),
-  grey: horse("#eef0f4", "#b9c0cc", "#ffffff", "#c7ccd6", "#d9dde5", { cloth: "#2f6fc4" }),
-  black: horse("#4a4450", "#2f2b35", "#6a6372", "#221f28", "#3b3642", { blaze: true, cloth: "#d8a332" }),
-  chestnut: horse("#c8743a", "#9a5226", "#e39a63", "#f0cf94", "#b5652f", { blaze: true, cloth: "#38966a" }),
+  bay: horse("#96532f", "#5f3019", "#b87a4e", "#2a1c17", "#6d3a22"),
+  dun: horse("#d6a75f", "#a27535", "#ecc98c", "#46311f", "#b98a47", { cloth: "#c2343c", saddle: "#8a4a2a" }),
+  grey: horse("#e4e7ec", "#a5adba", "#ffffff", "#b9bfca", "#c9ced8", { cloth: "#2f6fc4" }),
+  black: horse("#47403f", "#262122", "#6a615f", "#1b1718", "#352f30", { blaze: true, cloth: "#d8a332" }),
+  chestnut: horse("#b5642f", "#7d3f19", "#d68a53", "#e3b878", "#9a5226", { blaze: true, cloth: "#38966a" }),
 };
 
-/** Монгол адуу; rider — нуруун дээр нь зурах зүйл: (x, y) — эмээлийн төв */
-export function drawHorse(c: Ctx, look: HorseLook, gait: Gait, rider?: () => void, flow = 1) {
-  const run = gait.pace > 0.6;
+/** Монгол адуу; rider — нуруун дээр нь зурах зүйл ((0, 0) — эмээлийн суудал, bit — амгайн байрлал). Эмээлгүй бол saddle-гүй */
+export function drawHorse(c: Ctx, look: HorseLook, gait: Gait, rider?: (bit: Pt) => void) {
+  const run = gait.kind === "canter";
+  const ride = move(gait, 1);
+  const wave = Math.sin(gait.phase * TAU);
+  for (const i of [0, 2]) leg(c, HORSE, look, gait, ride, i);
   c.save();
-  c.translate(0, bob(gait));
-  if (run) c.rotate(Math.sin(gait.phase + 0.9) * 0.05);
-  legs(c, look, gait, 15, -17, -25, 5.6, true);
+  c.translate(0, -50 + ride.dy);
+  c.rotate(ride.turn);
+  c.translate(0, 50);
   // Сүүл
-  const wind = Math.sin(gait.phase * (run ? 1 : 0.5)) * 3 * flow;
+  const flow = run ? 1 : 0;
+  const sway = Math.sin(gait.phase * TAU * (run ? 1 : 0.5) + 1) * (run ? 3 : 1.6);
   c.fillStyle = look.mane;
-  c.beginPath();
-  if (run) {
-    c.moveTo(-22, -42);
-    c.bezierCurveTo(-34, -50 + wind, -44, -40 + wind, -52, -30 + wind);
-    c.bezierCurveTo(-44, -30 + wind, -36, -30, -27, -31);
-  } else {
-    c.moveTo(-23, -41);
-    c.bezierCurveTo(-34, -42, -35 + wind * 0.4, -24, -33 + wind, -9);
-    c.bezierCurveTo(-29 + wind, -14, -26, -22, -25, -31);
-  }
+  blob(c, [[-36, -71], [-42 - flow * 9, -70 - flow * 2 + sway * 0.3], [-46 - flow * 20, -52 - flow * 9 + sway], [-45 - flow * 34, -30 - flow * 21 + sway * 1.6], [-41 - flow * 32, -17 - flow * 22 + sway * 1.8], [-39 - flow * 20, -34 - flow * 13 + sway], [-37 - flow * 8, -54]]);
   c.fill();
-  // Их бие
-  c.fillStyle = look.body;
-  dot(c, -14, -33, 14, 13.4);
-  dot(c, 13, -33, 13, 13);
-  c.beginPath();
-  c.roundRect(-16, -45, 30, 23.5, 9);
+  // Их бие: сээр, нуруу, харцага, хонго, хэвлий, өвчүү
+  const g = fade(c, 0, -80, 0, -36, tone(look.body, 0.16), look.body, look.dark);
+  c.fillStyle = g;
+  blob(c, [[17, -77.5], [5, -74.4], [-9, -73.6], [-22, -76.4], [-33, -73.4], [-39.4, -64], [-38, -52], [-29, -43.6], [-14, -42], [4, -38.6], [18, -39], [29, -43], [36.6, -51.4], [37, -60], [31, -71]]);
   c.fill();
-  c.fillStyle = look.dark;
-  c.globalAlpha = 0.4;
-  dot(c, -1, -22.5, 20, 3.4);
+  // Булчингийн сүүдэр
+  c.strokeStyle = look.dark;
+  c.globalAlpha = 0.34;
+  c.lineWidth = 1.5;
+  c.lineCap = "round";
+  c.beginPath();
+  curve(c, [[24, -72], [19.4, -62], [18, -50]]);
+  curve(c, [[-17, -66], [-19, -55], [-14.6, -46]]);
+  c.stroke();
   c.globalAlpha = 1;
-  legs(c, look, gait, 16, -16, -25, 6, false);
-  // Хүзүү, толгой
+  c.restore();
+  for (const i of [1, 3]) leg(c, HORSE, look, gait, ride, i);
   c.save();
-  c.translate(15, -38);
-  c.rotate(run ? 0.2 + Math.sin(gait.phase + 0.5) * 0.07 : Math.sin(gait.phase * 2) * 0.03 * gait.pace);
-  c.fillStyle = look.body;
-  poly(c, [[-9, 1], [6, -24], [19, -18], [10, 12]]);
-  c.fillStyle = look.dark;
-  poly(c, [[8.5, -29], [10.5, -35.5], [14, -28]]);
-  // Толгой: дух, хоншоор
-  c.fillStyle = look.body;
-  dot(c, 14, -23.5, 9.2, 8.2);
-  c.beginPath();
-  c.moveTo(9, -29);
-  c.quadraticCurveTo(22, -28, 29.5, -17);
-  c.quadraticCurveTo(31, -10, 24.5, -9);
-  c.quadraticCurveTo(15, -12, 9, -16);
+  c.translate(0, -50 + ride.dy);
+  c.rotate(ride.turn);
+  c.translate(0, 50);
+  // Наад талын мөр, гуяны эхийг биетэй нь нийлүүлнэ
+  c.fillStyle = g;
+  blob(c, [[12, -72], [30, -71], [36, -60], [34.6, -52], [26, -47], [17, -52]]);
   c.fill();
-  c.fillStyle = look.light;
-  dot(c, 26, -13.4, 4.8, 4.2, 0.5);
-  if (look.blaze) {
-    c.fillStyle = "#ffffff";
-    shape(c, "M15.4 -30 Q24 -26 28.4 -17.6 Q23 -21.6 15 -27 Z");
-  }
-  c.fillStyle = "#2c1d17";
-  dot(c, 27.6, -14.6, 0.9, 1.3, 0.4);
-  dot(c, 17, -22.4, 1.9, 2.6);
-  c.fillStyle = "#fff";
-  dot(c, 17.6, -23.4, 0.8);
-  line(c, "#2c1d17", 0.9, [24.2, -10.4], [26.6, -10.9]);
-  c.fillStyle = look.body;
-  poly(c, [[11, -30], [13.6, -37], [17, -29]]);
-  // Дэл
-  const lift = run ? 5 + wind * 0.6 : 0;
-  c.fillStyle = look.mane;
-  c.beginPath();
-  c.moveTo(16, -31.5);
-  c.quadraticCurveTo(8, -36 - lift * 0.4, 2, -28 - lift);
-  c.quadraticCurveTo(-8 - lift, -18 - lift * 0.7, -12 - lift, -3 - lift * 0.3);
-  c.quadraticCurveTo(-4, -4, -1, -9);
-  c.quadraticCurveTo(5, -12, 6, -20);
-  c.quadraticCurveTo(10, -24, 16, -31.5);
+  blob(c, [[-14, -72], [-32, -72.6], [-38.6, -63], [-37, -52], [-28, -46.6], [-17, -52]]);
   c.fill();
-  poly(c, [[12, -32], [19, -30], [16.5, -25.5]]);
-  // Хазаар, цулбуур
-  line(c, "#c2343c", 1.2, [20.4, -24.6], [22, -11.4]);
-  line(c, "#c2343c", 1, [22.4, -15], [2, -8]);
+  // Хүзүү, толгой: давхихад урагшаа сунана
+  const nod = run ? 0.24 + Math.sin((gait.phase + 0.1) * TAU) * 0.07 : gait.kind === "walk" ? 0.06 + Math.sin(gait.phase * TAU * 2) * 0.03 : 0;
+  c.save();
+  c.translate(25, -66);
+  c.rotate(nod);
+  neck(c, look, run, wave);
   c.restore();
-  // Тохош, эмээл
-  if (look.cloth) {
-    c.fillStyle = look.cloth;
-    c.beginPath();
-    c.roundRect(-10.5, -47, 18, 15, 3);
+  // Тохом, эмээл
+  if (look.saddle) {
+    c.fillStyle = fade(c, 0, -78, 0, -48, look.cloth!, tone(look.cloth!, -0.25));
+    blob(c, [[-13, -76.4], [0, -75], [13, -78], [14.4, -64], [11, -53], [-9, -52], [-14, -62]]);
     c.fill();
-    c.fillStyle = "#ffd34d";
-    c.fillRect(-10.5, -34.6, 18, 1.8);
-    c.fillStyle = look.saddle!;
-    shape(c, "M-10 -46 Q-10 -52 -7 -52 Q-4 -46.6 -1.5 -46.6 Q2 -46.6 4.6 -53 Q8 -52 7.4 -45.6 Q-1 -43 -10 -46 Z");
+    c.strokeStyle = "#ffd34d";
+    c.lineWidth = 1.1;
+    c.beginPath();
+    curve(c, [[13.4, -66], [10, -55], [-8.4, -54], [-13, -63]]);
+    c.stroke();
+    c.fillStyle = look.saddle;
+    shape(c, "M-13 -75 Q-15 -83 -11.6 -84.4 Q-8 -79 -3 -78.4 Q4 -78.4 8 -80.4 Q10.6 -86.6 13.4 -86 Q16 -83 14 -75.6 Q0 -71.6 -13 -75 Z");
+    c.strokeStyle = "#ffd34d";
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(-11.8, -83.6);
+    c.quadraticCurveTo(-8, -78.4, -3, -77.6);
+    c.quadraticCurveTo(4, -77.6, 8.2, -79.8);
+    c.quadraticCurveTo(10.8, -85.6, 13.2, -85.4);
+    c.stroke();
   }
-  rider?.();
+  if (rider) {
+    c.save();
+    c.translate(-1, -80);
+    const [bx, by] = [37, -14.6];
+    rider([26 + bx * Math.cos(nod) - by * Math.sin(nod), 14 + bx * Math.sin(nod) + by * Math.cos(nod)]);
+    c.restore();
+  }
   c.restore();
+}
+
+/** Хүзүү, толгой, дэл, ногт. (0, 0) — хүзүүний угийн дунд */
+function neck(c: Ctx, look: HorseLook, run: boolean, wave: number) {
+  const g = fade(c, -4, -30, 16, 6, tone(look.body, 0.12), look.body, look.dark);
+  c.fillStyle = g;
+  blob(c, [[-9, -9.4], [-1, -19], [9, -30.4], [18, -37.4], [24.6, -36], [27, -30], [23.4, -24.4], [18.6, -15], [15.6, -4], [12, 8], [2, 9], [-7, 2]]);
+  c.fill();
+  // Чих
+  c.fillStyle = look.dark;
+  blob(c, [[22.4, -36.8], [23.8, -44.4], [26.4, -37]]);
+  c.fill();
+  // Толгой: магнай, хамрын нуруу, самсаа, эрүү, шанаа
+  c.fillStyle = fade(c, 20, -36, 34, -14, tone(look.body, 0.14), look.body, look.dark);
+  blob(c, [[17, -37.4], [23, -38.8], [28.6, -35.6], [35.4, -27], [42, -18.8], [45.4, -13.8], [44.4, -9.6], [40.4, -8.8], [35, -12.6], [28.4, -17.6], [21.4, -20.6], [16.4, -25.6]]);
+  c.fill();
+  if (look.blaze) {
+    c.fillStyle = "#f7f3ee";
+    blob(c, [[26.4, -36], [29.4, -34.2], [36.6, -25.2], [42.6, -17.6], [40.4, -17.8], [33.4, -25.6]]);
+    c.fill();
+  }
+  // Хоншоор
+  c.fillStyle = tone(look.dark, -0.12);
+  blob(c, [[42.6, -17.4], [45.6, -13.8], [44.6, -9.8], [40.8, -8.9], [38.6, -11.4]]);
+  c.fill();
+  c.fillStyle = "#1a1210";
+  dot(c, 43.4, -14, 0.9, 1.3, -0.5);
+  line(c, "#1a1210", 0.6, [39, -10.6], [42.6, -11.4]);
+  // Шанааны шугам, нүд
+  c.strokeStyle = look.dark;
+  c.globalAlpha = 0.5;
+  c.lineWidth = 0.9;
+  c.beginPath();
+  c.arc(24.4, -26.4, 6.4, 0.2, 2.1);
+  c.stroke();
+  c.globalAlpha = 1;
+  c.fillStyle = "#1a1210";
+  dot(c, 29.4, -30.6, 1.5, 1.25, 0.7);
+  c.fillStyle = "rgba(255,255,255,.85)";
+  dot(c, 29.8, -31.1, 0.42);
+  c.fillStyle = look.body;
+  blob(c, [[19.2, -36.6], [19.8, -45.6], [23.8, -37.4]]);
+  c.fill();
+  // Дэл, гөхөл
+  const lift = run ? 5.4 + wave * 1.8 : 0;
+  c.fillStyle = look.mane;
+  blob(c, [[22, -39.6], [15, -39.4 - lift * 0.4], [6, -32.6 - lift * 0.8], [-3 - lift * 0.5, -22 - lift], [-11 - lift, -11.6 - lift * 0.6], [-9 - lift * 0.6, -4.6 - lift * 0.2], [-2, -8], [4, -13.4], [9.4, -21], [15.4, -29], [20, -34.6]]);
+  c.fill();
+  blob(c, [[19.6, -39.6], [25.6, -39], [30.6, -34.6], [31, -31.4], [26.6, -34], [21.4, -36.4]]);
+  c.fill();
+  // Хазаар
+  c.strokeStyle = "#a8262f";
+  c.lineWidth = 1.1;
+  c.beginPath();
+  c.moveTo(22.4, -37.6);
+  c.lineTo(25.4, -21);
+  c.moveTo(37.6, -23.6);
+  c.lineTo(34, -13.6);
+  c.moveTo(25, -28.6);
+  c.lineTo(35.8, -18.4);
+  c.stroke();
 }
 
 // ---------- Үхэр, буга, нохой ----------
 
-/** Сарлаг, үхэр: тэрэг татна */
-export function drawOx(c: Ctx, gait: Gait, coat: Coat = { body: "#4d4148", dark: "#322a30", light: "#d8cbb8", legs: "#40353b", hoof: "#241d1f" }) {
+const OX: Frame = { size: 0.94, front: [27, -44], hind: [-27, -48], fore: [12, 15.5, 11.5], back: [14, 17.5, 14.5], thick: 3.5, fetlock: 7 };
+/** Шар үхэр: гэр тэрэг татна */
+export function drawOx(c: Ctx, gait: Gait, coat: Coat = { body: "#5a4540", dark: "#33262a", light: "#d8c4a4", legs: "#46353a", hoof: "#1f191b" }) {
+  const ride = move(gait, 0.9);
+  for (const i of [0, 2]) leg(c, OX, coat, gait, ride, i);
   c.save();
-  c.translate(0, bob(gait));
-  legs(c, coat, gait, 15, -18, -20, 6, true);
-  const tail = Math.sin(gait.phase * 0.7) * 3;
-  line(c, coat.dark, 2, [-28, -36], [-32 + tail * 0.4, -20]);
-  c.fillStyle = coat.light;
-  dot(c, -32 + tail * 0.6, -14, 3.4, 6.4);
-  c.fillStyle = coat.body;
-  dot(c, 0, -30, 29, 14.5);
-  dot(c, 14, -37, 12, 10);
-  // Сэгсгэр хэвлий
-  c.fillStyle = coat.dark;
-  c.beginPath();
-  c.moveTo(-26, -24);
-  for (let i = 0; i <= 10; i++) c.lineTo(-26 + i * 5, i % 2 ? -10.5 : -15);
-  c.quadraticCurveTo(26, -24, 24, -26);
-  c.fill();
-  legs(c, coat, gait, 16, -17, -20, 6.4, false);
-  // Толгой
-  c.save();
-  c.translate(28, -34);
-  c.rotate(0.12 + Math.sin(gait.phase * 2) * 0.03 * gait.pace);
-  c.fillStyle = coat.body;
-  dot(c, 1, 0, 10, 9.4);
-  dot(c, 7, 6, 7.4, 6.4, 0.5);
-  c.fillStyle = coat.light;
-  dot(c, 9.6, 8, 5.4, 4.4, 0.5);
-  c.strokeStyle = "#efe4cf";
-  c.lineWidth = 3;
-  c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(-2, -7);
-  c.bezierCurveTo(-10, -9, -11, -16, -6, -20);
-  c.moveTo(5, -7);
-  c.bezierCurveTo(13, -9, 14, -16, 9.5, -20);
-  c.stroke();
-  c.fillStyle = coat.light;
-  dot(c, 1.4, -6, 4, 2.6);
-  c.fillStyle = "#1c1416";
-  dot(c, 4.4, -1, 1.7, 2.3);
-  dot(c, 12, 7, 0.9);
-  c.fillStyle = "#fff";
-  dot(c, 5, -1.8, 0.7);
-  c.fillStyle = coat.dark;
-  dot(c, -8, -2, 4.6, 2.4, 0.5);
-  c.restore();
-  c.restore();
-}
-
-const DEER: Coat = { body: "#b77b4d", dark: "#8c5832", light: "#f2dcc0", legs: "#9c653c", hoof: "#3d2a22" };
-/** Цаа буга; nose — улаан хамартай (хөтлөгч) */
-export function drawDeer(c: Ctx, gait: Gait, nose = false) {
-  c.save();
-  c.translate(0, bob(gait));
-  legs(c, DEER, gait, 12, -13, -23, 4, true);
-  c.fillStyle = DEER.light;
-  dot(c, -20, -37, 4, 5, 0.7);
-  c.fillStyle = DEER.body;
-  dot(c, -1, -31, 20, 10.6);
-  c.fillStyle = DEER.light;
-  dot(c, -2, -23.6, 14, 3.4);
-  legs(c, DEER, gait, 13, -12, -23, 4.2, false);
-  c.save();
-  c.translate(15, -36);
-  c.fillStyle = DEER.body;
-  poly(c, [[-7, 3], [3, -17], [13, -12], [6, 11]]);
-  c.fillStyle = DEER.light;
-  dot(c, 5.6, 2, 5, 9, -0.4);
-  // Эвэр
-  c.strokeStyle = "#e9d3ac";
+  c.translate(0, ride.dy);
+  const sway = Math.sin(gait.phase * TAU) * 2;
+  c.strokeStyle = coat.dark;
   c.lineWidth = 2;
   c.lineCap = "round";
   c.beginPath();
-  c.moveTo(6, -23);
-  c.bezierCurveTo(-2, -30, -2, -38, 3, -43);
-  c.moveTo(0.6, -31);
-  c.lineTo(-5.6, -35);
-  c.moveTo(0, -37);
-  c.lineTo(-5, -43);
-  c.moveTo(9, -23);
-  c.bezierCurveTo(9, -31, 13, -35, 17, -37);
-  c.moveTo(9.8, -30);
-  c.lineTo(16, -30.6);
+  curve(c, [[-40, -64], [-44, -52], [-43 + sway * 0.4, -36]]);
   c.stroke();
-  c.fillStyle = DEER.body;
-  dot(c, 9, -17.5, 8, 7);
-  dot(c, 15.6, -14, 6.4, 5, 0.3);
-  c.fillStyle = DEER.dark;
-  dot(c, 1.4, -20, 5, 2.2, 0.35);
-  c.fillStyle = "#2c1d17";
-  dot(c, 11, -18.4, 1.7, 2.4);
-  c.fillStyle = "#fff";
-  dot(c, 11.6, -19.2, 0.7);
-  c.fillStyle = nose ? "#ff3b3b" : "#4a2f25";
-  dot(c, 21, -14.6, nose ? 3 : 2.1, nose ? 2.8 : 1.8);
-  // Хүзүүвч, хонх
-  line(c, "#d8323c", 2.6, [-3.4, -4], [8.6, 3.6]);
-  c.fillStyle = "#ffd34d";
-  dot(c, 7.4, 5.4, 2.2);
+  c.fillStyle = coat.dark;
+  blob(c, [[-43 + sway * 0.4, -37], [-40.4 + sway * 0.7, -26], [-43 + sway, -18], [-46 + sway * 0.7, -26]]);
+  c.fill();
+  c.fillStyle = fade(c, 0, -72, 0, -28, tone(coat.body, 0.14), coat.body, coat.dark);
+  blob(c, [[25, -73], [14, -69], [-4, -66.6], [-24, -68], [-37, -66.6], [-43, -59], [-42, -46], [-33, -36], [-14, -30], [8, -28.6], [26, -31], [37, -37], [42, -49], [38, -64]]);
+  c.fill();
   c.restore();
-  line(c, "#d8323c", 2.2, [2, -41], [3, -21.6]);
+  for (const i of [1, 3]) leg(c, OX, coat, gait, ride, i);
+  c.save();
+  c.translate(0, ride.dy);
+  c.fillStyle = fade(c, 0, -72, 0, -28, tone(coat.body, 0.14), coat.body, coat.dark);
+  blob(c, [[14, -66], [32, -68], [41, -52], [36, -40], [24, -37], [15, -46]]);
+  c.fill();
+  blob(c, [[-22, -66], [-38, -64], [-42, -51], [-36, -40], [-25, -38], [-17, -50]]);
+  c.fill();
+  // Толгой: нам, дух өргөн, эвэр дээш матигар
+  c.save();
+  c.translate(38, -58);
+  c.rotate(0.05 + Math.sin(gait.phase * TAU * 2) * 0.03);
+  c.fillStyle = coat.dark;
+  blob(c, [[-6, 12], [2, 4], [8, 10], [4, 20], [-4, 24]]);
+  c.fill();
+  const horn = (dx: number, color: string) => {
+    c.strokeStyle = color;
+    c.lineWidth = 2.6;
+    c.lineCap = "round";
+    c.beginPath();
+    curve(c, [[8 + dx, -8], [12 + dx, -14], [17 + dx, -17], [19 + dx, -23.4]]);
+    c.stroke();
+  };
+  horn(-3.6, "#b3a07e");
+  c.fillStyle = fade(c, 0, -10, 16, 16, tone(coat.body, 0.12), coat.body, coat.dark);
+  blob(c, [[-6, -10], [3, -12], [11, -9], [17, 0], [22, 10], [22.4, 15.6], [18, 17.6], [12, 14.6], [4, 9], [-6, 8]]);
+  c.fill();
+  c.fillStyle = tone(coat.light, -0.15);
+  blob(c, [[20, 7.6], [22.8, 11.6], [22.4, 16], [17.8, 17.6], [15.4, 13]]);
+  c.fill();
+  c.fillStyle = "#1a1210";
+  dot(c, 20.8, 11.4, 1, 0.8);
+  dot(c, 11.6, -2.4, 1.5, 1.4);
+  c.fillStyle = "rgba(255,255,255,.8)";
+  dot(c, 12, -2.9, 0.45);
+  c.fillStyle = coat.dark;
+  blob(c, [[2, -7], [-7, -8], [-10, -3.4], [-3, -2]]);
+  c.fill();
+  horn(-1, "#e6d6b4");
+  c.strokeStyle = "#c2343c";
+  c.lineWidth = 1.1;
+  c.beginPath();
+  c.moveTo(3, -9);
+  c.lineTo(8, 9.6);
+  c.moveTo(18, 3.4);
+  c.lineTo(13.4, 12.6);
+  c.stroke();
+  c.restore();
   c.restore();
 }
 
+const DEER: Coat = { body: "#8d6343", dark: "#5c3d28", light: "#e5d3bb", legs: "#6d4a31", hoof: "#2b1f1a" };
+const REINDEER: Frame = { size: 0.8, front: [21, -44], hind: [-18, -46], fore: [12, 17, 14.5], back: [13, 18.5, 16.5], thick: 2.2, fetlock: 6.6 };
+/** Цаа буга; nose — улаан хамартай (хөтлөгч) */
+export function drawDeer(c: Ctx, gait: Gait, nose = false) {
+  const ride = move(gait, 0.8);
+  for (const i of [0, 2]) leg(c, REINDEER, DEER, gait, ride, i);
+  c.save();
+  c.translate(0, ride.dy);
+  c.fillStyle = DEER.light;
+  dot(c, -28, -52, 2.6, 5, 0.5);
+  const g = fade(c, 0, -60, 0, -30, tone(DEER.body, 0.14), DEER.body, DEER.light);
+  c.fillStyle = g;
+  blob(c, [[14, -59.4], [0, -57], [-15, -58], [-25, -55], [-29, -46], [-25, -38], [-10, -34], [8, -31.4], [20, -34], [27, -42], [25, -54]]);
+  c.fill();
+  c.restore();
+  for (const i of [1, 3]) leg(c, REINDEER, DEER, gait, ride, i);
+  c.save();
+  c.translate(18, -50 + ride.dy);
+  // Хүзүү цайвар, сэгсгэр
+  c.fillStyle = DEER.light;
+  blob(c, [[-6, -8], [4, -19], [13, -27], [20, -22], [17, -11], [13, 2], [5, 9], [-4, 4]]);
+  c.fill();
+  const antler = (dx: number, color: string) => {
+    c.strokeStyle = color;
+    c.lineWidth = 1.7;
+    c.lineCap = "round";
+    c.beginPath();
+    curve(c, [[13 + dx, -31], [7 + dx, -40], [6 + dx, -51], [13 + dx, -61]]);
+    curve(c, [[6.4 + dx, -46], [1 + dx, -51], [0.4 + dx, -57]]);
+    curve(c, [[8 + dx, -54.6], [3.4 + dx, -61], [5 + dx, -66]]);
+    curve(c, [[9.6 + dx, -36.6], [16 + dx, -42], [22 + dx, -41]]);
+    c.stroke();
+  };
+  antler(3.4, "#a58d68");
+  c.fillStyle = fade(c, 10, -32, 30, -14, tone(DEER.body, 0.14), DEER.body, DEER.dark);
+  blob(c, [[9, -30], [16, -32.6], [22, -29], [28, -22], [32.4, -17.4], [31.6, -13.6], [27, -13.4], [20, -17], [13, -20]]);
+  c.fill();
+  blob(c, [[11, -29], [3, -32.4], [1.6, -29], [8, -25.6]]);
+  c.fill();
+  antler(0, "#dcc6a0");
+  c.fillStyle = "#1a1210";
+  dot(c, 20.4, -26, 1.3, 1.2);
+  c.fillStyle = nose ? "#ff3b3b" : "#2b1f1a";
+  dot(c, 31.6, -16.4, nose ? 2.4 : 1.6, nose ? 2.2 : 1.4);
+  line(c, "#d8323c", 2, [-4, -5], [13.4, 3.4]);
+  c.fillStyle = "#ffd34d";
+  dot(c, 12, 4.4, 1.8);
+  c.restore();
+}
+
+const DOG: Frame = { size: 0.42, front: [12, -22], hind: [-12, -23], fore: [6, 8.6, 6.4], back: [6.6, 9, 7.4], thick: 1.85, fetlock: 3 };
 /** Банхар: «дөрвөн нүдтэй» хар шар нохой, сүүлээ шарвана */
 export function drawDog(c: Ctx, gait: Gait, t: number) {
-  const coat: Coat = { body: "#3d3432", dark: "#28211f", light: "#d9924e", legs: "#d9924e", hoof: "#b8733a" };
+  const coat: Coat = { body: "#2f2826", dark: "#1a1514", light: "#c07a3a", legs: "#b06e34", hoof: "#7a4a22" };
+  const ride = move(gait, 0.4);
+  for (const i of [0, 2]) leg(c, DOG, coat, gait, ride, i);
   c.save();
-  c.translate(0, bob(gait) * 0.6);
-  legs(c, coat, gait, 9, -10, -12, 5, true);
-  // Сэгсгэр сүүл
+  c.translate(0, ride.dy);
+  // Сэгсгэр эргэсэн сүүл
   c.save();
-  c.translate(-15, -22);
-  c.rotate(Math.sin(t * 11) * 0.32 - 0.2);
+  c.translate(-16.4, -30);
+  c.rotate(Math.sin(t * 11) * 0.22);
   c.fillStyle = coat.body;
-  dot(c, -3, -6, 5, 8.4, -0.5);
-  c.fillStyle = coat.light;
-  dot(c, -4.6, -9.4, 3, 4, -0.5);
+  blob(c, [[2, 3], [-6, 0], [-10, -8], [-6, -14.6], [0, -13], [-3.6, -8], [0, -3]]);
+  c.fill();
   c.restore();
+  const g = fade(c, 0, -36, 0, -14, tone(coat.body, 0.16), coat.body, coat.dark);
+  c.fillStyle = g;
+  blob(c, [[12, -34], [2, -32.6], [-10, -33.4], [-18, -30], [-19.4, -22], [-13, -17], [0, -14.4], [11, -14.6], [18, -19], [18.6, -28]]);
+  c.fill();
+  c.restore();
+  for (const i of [1, 3]) leg(c, DOG, coat, gait, ride, i);
+  c.save();
+  c.translate(0, ride.dy);
+  c.fillStyle = g;
+  blob(c, [[8, -32], [18, -31], [20, -23], [14, -18.6], [7, -22]]);
+  c.fill();
+  // Толгой: өргөн дух, унжсан чих, шар хацар, нүдэн дээрх хоёр толбо
+  c.save();
+  c.translate(18, -36);
+  c.rotate(Math.sin(t * 2.4) * 0.05);
   c.fillStyle = coat.body;
-  dot(c, -1, -19, 16.5, 10);
+  blob(c, [[-6, 10], [-7, 0], [-2, -7], [5, -8.4], [10, -4.6], [10, 2], [4, 8]]);
+  c.fill();
   c.fillStyle = coat.light;
-  dot(c, 11, -14, 5, 6);
-  legs(c, coat, gait, 10, -9, -12, 5.2, false);
-  c.fillStyle = coat.body;
-  dot(c, 14, -29, 11, 10);
-  dot(c, 5.6, -30, 4, 7.4, 0.35);
-  c.fillStyle = coat.light;
-  dot(c, 20.6, -25.4, 6.6, 5.2);
-  dot(c, 17, -34.4, 1.9, 1.4);
-  c.fillStyle = "#17100f";
-  dot(c, 25.6, -27.6, 2.4, 1.9);
-  dot(c, 16.8, -30.6, 1.7, 2.2);
-  c.fillStyle = "#fff";
-  dot(c, 17.4, -31.4, 0.7);
-  c.fillStyle = "#ff7d8c";
-  dot(c, 21.4, -19.6, 2.1, 3 + Math.sin(t * 11) * 0.5);
-  c.strokeStyle = "#17100f";
-  c.lineWidth = 1;
-  c.beginPath();
-  c.arc(22.6, -25, 3.2, 0.15 * Math.PI, 0.8 * Math.PI);
-  c.stroke();
-  line(c, "#e2404a", 2.6, [7, -21.4], [15.6, -19.4]);
+  blob(c, [[5, 0.6], [11, -1.4], [17, 0.4], [17.4, 3.6], [11, 6.2], [5, 5.4]]);
+  c.fill();
+  dot(c, 7.4, -5.6, 1.3, 0.9);
+  c.fillStyle = "#d9546a";
+  blob(c, [[10, 5.4], [14, 5], [13.6, 9.4 + Math.sin(t * 9) * 0.5], [11, 9]]);
+  c.fill();
+  c.fillStyle = coat.dark;
+  blob(c, [[-3, -5.4], [-7.6, -1], [-7, 7], [-2.4, 5], [0, -2]]);
+  c.fill();
+  c.fillStyle = "#0f0b0a";
+  dot(c, 16.8, 0.9, 1.5, 1.2);
+  dot(c, 7.6, -2.6, 1.05, 1.15);
+  c.fillStyle = "rgba(255,255,255,.85)";
+  dot(c, 7.9, -3, 0.36);
+  line(c, "#d63a44", 1.8, [-5, 9.4], [6.6, 9]);
+  c.restore();
   c.restore();
 }
 

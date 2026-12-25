@@ -1,8 +1,10 @@
 import { drawDove, orbit } from "@/components/festive/scene/animals";
 import { CAST } from "@/components/festive/scene/cast";
+import { blink, carry, fist, idle, mirror, walking } from "@/components/festive/scene/moves";
 import { at, dot, fade, glow, line, loop, mix, pulse, rand, shape, TAU, type Ctx } from "@/components/festive/scene/pen";
+import type { Look, Pose } from "@/components/festive/scene/people";
 import { flame, rays } from "@/components/festive/scene/props";
-import { blink, GROUND, HEIGHT, mountains, person, sky, stars, type Scene } from "@/components/festive/scene/scene";
+import { GROUND, HEIGHT, K, mountains, person, sky, stars, type Scene } from "@/components/festive/scene/scene";
 
 // Бурхан багшийн Их дүйчин өдөр (зуны тэргүүн сарын шинийн 15, тэргэл сар): картын голд алтан туяа, тэргэл саран дунд Бурхан
 // багш, хоёр талд нь зул, суварга хийморь, мааний хүрд, залбирагчид; урд нь бадамлянхуатай цөөрөм. Сайтын нүүрэнд Бурхан багшийг
@@ -130,7 +132,15 @@ function wheel(c: Ctx, x: number, y: number, t: number) {
   for (const [top, tall] of [[-h - 2, 5], [-3, 5], [-h + 7, 1.6], [-9, 1.6]]) c.fillRect(x - r - 0.8, y + top, r * 2 + 1.6, tall);
 }
 
-const MONK = { ...CAST.boy, main: "#a8322f", dark: "#7c1f22", trim: "#ffcf4a", sash: "#f2a62c", hat: undefined, hair: undefined };
+const SHADE = "rgba(40,10,20,.3)";
+const NOVICE: Look = { ...CAST.boy, main: "#a8322f", dark: "#7c1f22", trim: "#ffcf4a", sash: "#f2a62c", hat: undefined, hair: undefined };
+
+/** Залбирагч: алгаа хавсран мэхийнэ; side — зургийн голын Бурхан багш руу харна */
+function worshipper(c: Ctx, look: Look, x: number, y: number, side: 1 | -1, t: number, i: number) {
+  const bow = pulse(loop(t + i * 0.35, 6.4), 1.1, 4.4, 1);
+  const p: Pose = { ...idle(t, i), turn: 0.62, look: 0, pray: true, bow: bow * 0.46, nod: bow * 0.16, blink: bow > 0.35 || blink(t, i), smile: bow < 0.2 };
+  person(c, look, x, y, K, side > 0 ? p : mirror(p), SHADE);
+}
 
 export const burhanBagsh: Scene = {
   pose: 2.6,
@@ -166,89 +176,112 @@ export const burhanBagsh: Scene = {
     c.fillStyle = fade(c, 0, 109, 0, HEIGHT, "#1c4f63", "#123446");
     c.fillRect(0, 109, w, 12);
   },
+  // side: дэлгэцийн төв нь баруун талд бол 1 — бүгд тийш, Бурхан багш руу харна
   acts: [
-    // Зулын ширээ
+    // Зулын ширээ, зул асаах эмэгтэй
     {
-      w: 58,
+      w: 68,
       rank: 1,
-      still: (c) => {
-        c.fillStyle = "rgba(40,10,20,.3)";
-        dot(c, 0, GROUND + 3, 29, 4);
-        c.fillStyle = "#8f1f24";
-        c.fillRect(-24, 86, 48, 18);
+      still: (c, _, side) => {
+        const x = side * 11;
+        c.fillStyle = SHADE;
+        dot(c, x, GROUND + 3, 25, 3.4);
+        c.fillStyle = fade(c, x - 20, 0, x + 20, 0, "#a3262c", "#8f1f24", "#6d1519");
+        c.fillRect(x - 20, 75, 40, 29);
         c.fillStyle = "#c2303a";
-        c.fillRect(-27, 82, 54, 6);
+        c.fillRect(x - 23, 71, 46, 5.4);
         c.fillStyle = "#ffcf5a";
-        c.fillRect(-27, 87.4, 54, 1.4);
-        for (const x of [-15, 0, 15]) {
+        c.fillRect(x - 23, 76, 46, 1.2);
+        for (const dx of [-13, 0, 13]) {
           c.beginPath();
-          c.moveTo(x - 6, 90.4);
-          c.lineTo(x + 6, 90.4);
-          c.lineTo(x, 98.4);
+          c.moveTo(x + dx - 5.4, 79.4);
+          c.lineTo(x + dx + 5.4, 79.4);
+          c.lineTo(x + dx, 88);
           c.fill();
         }
       },
-      live: (c, t) => [-20, -10, 0, 10, 20].forEach((x, i) => lamp(c, x, 82, i % 2 ? 9 : 11, t + i * 0.7)),
+      live: (c, t, _, side) => {
+        // Лаагаа ээлжлэн зул бүрд хүргэнэ
+        const k = loop(t, 8);
+        const reach = pulse(k, 0.8, 6.8, 0.9);
+        const taper = (hx: number, hy: number, angle: number) => {
+          c.save();
+          c.translate(hx, hy);
+          c.rotate(Math.cos(angle) > 0 ? 0.9 : -0.9);
+          line(c, "#fff3cf", 1.3, [0, 2], [0, -14]);
+          flame(c, 0, -13.4, 5.4, t);
+          c.restore();
+        };
+        const p: Pose = { ...idle(t, 5), turn: 0.8, bow: reach * 0.16, nod: 0.12, arms: [[-0.05, mix(-0.62, -0.42 + Math.sin(t * 1.5) * 0.03, reach), mix(0.4, 0.62 + Math.sin(k * 0.9) * 0.08, reach)], [-0.12, -0.52, 0.34]], hold: [taper, null], open: "flat", smile: true };
+        person(c, CAST.woman, -side * 23, GROUND + 3, K, side > 0 ? p : mirror(p), SHADE);
+        [-18, -9, 0, 9, 18].forEach((x, i) => lamp(c, side * 11 + x, 71, i % 2 ? 7.4 : 9, t + i * 0.7));
+      },
     },
     // Эмээ, охин хоёр залбирч, мэхийнэ
     {
-      w: 64,
+      w: 60,
       rank: 2,
       live: (c, t, _, side) => {
-        const bow = pulse(loop(t, 6), 1, 4.2, 0.9);
-        person(c, CAST.grandma, -side * 14, GROUND + 2, 0.62, { turn: side * 0.5, pray: true, lean: side * bow * 0.2, blink: bow > 0.5 || blink(t, 1) });
-        person(c, CAST.girl, side * 16, GROUND + 4, 0.48, { turn: side * 0.5, pray: true, lean: side * pulse(loop(t - 0.35, 6), 1, 4.2, 0.9) * 0.22, smile: bow < 0.4, blink: blink(t, 2) });
+        worshipper(c, CAST.grandma, -side * 13, GROUND + 2, side, t, 0);
+        worshipper(c, CAST.girl, side * 13, GROUND + 4, side, t, 1);
       },
     },
-    // Мааний хүрд эргүүлэх хүү
+    // Мааний хүрд эргүүлэх бандь
     {
-      w: 72,
+      w: 66,
       rank: 3,
       still: (c, _, side) => {
-        const x = side * 15;
-        c.fillStyle = "rgba(40,10,20,.3)";
-        dot(c, x, GROUND + 3, 25, 4);
+        const x = side * 12;
+        c.fillStyle = SHADE;
+        dot(c, x, GROUND + 3, 24, 3.6);
         c.fillStyle = "#7c1f22";
-        c.fillRect(x - 21, 98, 42, 6);
-        for (const px of [-19, 19]) line(c, "#a8322f", 3.4, [x + px, 98], [x + px, 48]);
+        c.fillRect(x - 20, 98, 40, 6);
+        for (const px of [-18, 18]) line(c, "#a8322f", 3, [x + px, 98], [x + px, 48]);
         c.fillStyle = "#2f6f5a";
-        shape(c, side > 0 ? "M-12 50 L-5 41 L35 41 L42 50 Z" : "M-42 50 L-35 41 L5 41 L12 50 Z");
+        shape(c, side > 0 ? "M-14 50 L-7 41 L31 41 L38 50 Z" : "M-38 50 L-31 41 L7 41 L14 50 Z");
         c.fillStyle = "#ffcf5a";
-        c.fillRect(x - 27, 49.4, 54, 1.8);
-        dot(c, x, 39.6, 2.6);
+        c.fillRect(x - 26, 49.4, 52, 1.8);
+        dot(c, x, 39.6, 2.4);
       },
       live: (c, t, _, side) => {
-        wheel(c, side * 15, 94, t * side);
-        person(c, MONK, -side * 19, GROUND + 4, 0.54, { turn: side * 0.7, arms: side > 0 ? [0.5, 1.45 + Math.sin(t * 3) * 0.16] : [1.45 + Math.sin(t * 3) * 0.16, 0.5], smile: true, blink: blink(t, 4) });
+        wheel(c, side * 12, 94, t * side);
+        // Бариулаас нь түлхээд, дараагийнхыг нь авахаар гараа татна
+        const k = loop(t / 1.9, 1);
+        const push = k < 0.62 ? k / 0.62 : 1 - (k - 0.62) / 0.38;
+        const p: Pose = { ...idle(t, 4), turn: 0.8, bow: 0.05 + push * 0.07, arms: [[mix(0.14, -0.2, push), -0.34 + (k > 0.62 ? 0.12 : 0), mix(0.62, 0.86, push)], null], feet: [[0.04, -0.12, 0], [0.04, 0.12, 0]], open: "flat", smile: true };
+        person(c, NOVICE, -side * 17, GROUND + 4, K, side > 0 ? p : mirror(p), SHADE);
       },
     },
-    // Суварга, хийморь
+    // Суварга, хийморь; гороолох хүмүүс
     {
       w: 104,
       rank: 4,
-      still: (c) => stupa(c, 0, GROUND + 1),
+      still: (c) => stupa(c, 0, GROUND - 1),
       live: (c, t) => {
-        windHorses(c, [0, 6], [-50, 84], 12, 9, t);
-        windHorses(c, [0, 6], [50, 84], 12, 9, t + 0.7);
-      },
-    },
-    // Гэр бүлээрээ зул өргөнө
-    {
-      w: 84,
-      rank: 5,
-      live: (c, t, _, side) => {
-        person(c, CAST.woman, -side * 18, GROUND + 2, 0.62, { turn: side * 0.4, pray: true, blink: blink(t, 5) });
-        const lift = 1.2 + Math.sin(t * 1.6) * 0.1;
-        person(c, CAST.childYellow, side * 16, GROUND + 4, 0.48, {
-          turn: side * 0.5,
-          arms: side > 0 ? [0.5, lift] : [lift, 0.5],
-          hold: side > 0 ? [null, (x, y) => lamp(c, x, y - 1, 12, t)] : [(x, y) => lamp(c, x, y - 1, 12, t), null],
-          smile: true,
-          blink: blink(t, 6),
+        windHorses(c, [0, 4], [-50, 82], 12, 9, t);
+        windHorses(c, [0, 4], [50, 82], 12, 9, t + 0.7);
+        const v = 13;
+        [CAST.man, CAST.lady].forEach((look, i) => {
+          const x = loop(t * v + i * 24, 108) - 54;
+          c.globalAlpha = Math.min(1, (54 - Math.abs(x)) / 9);
+          person(c, look, x, GROUND + 4, K * 0.86, { ...walking(look, K * 0.86, t * v, i, 0.8), pray: i === 1, nod: 0.08 }, SHADE);
+          c.globalAlpha = 1;
         });
       },
     },
-    { w: 46, rank: 6, live: (c, t, _, side) => person(c, CAST.grandpa, 0, GROUND + 2, 0.62, { turn: side * 0.4, pray: true, lean: side * pulse(loop(t + 3, 6), 1, 4.2, 0.9) * 0.18, blink: blink(t, 7) }) },
+    // Зул өргөх охин, ээж
+    {
+      w: 62,
+      rank: 5,
+      live: (c, t, _, side) => {
+        worshipper(c, CAST.mom, -side * 14, GROUND + 2, side, t + 2, 2);
+        const lift = 0.5 + 0.5 * Math.sin(t * 1.3);
+        const p: Pose = { ...idle(t, 6), turn: 0.62, nod: -0.08, arms: [[-0.14, mix(-0.4, -0.16, lift), 0.5], [-0.14, mix(-0.4, -0.16, lift), 0.5]], hold: [fist, fist], smile: true };
+        const q = side > 0 ? p : mirror(p);
+        person(c, CAST.childPink, side * 13, GROUND + 4, K, carry(CAST.childPink, q, (x, y) => lamp(c, x, y + 1, 10, t)), SHADE);
+      },
+    },
+    { w: 40, rank: 6, live: (c, t, _, side) => worshipper(c, CAST.grandpa, 0, GROUND + 2, side, t + 3, 3) },
   ],
   back: (c, w, t, { card }) => {
     if (card) rays(c, w / 2, 50, Math.max(128, w * 0.4), 20, "255,226,140", t * 0.06);

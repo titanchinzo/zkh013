@@ -523,20 +523,3 @@ export function note(c: Ctx, x: number, y: number, s: number, color: string, pai
     line(c, color, s * 0.2, [x + s * 0.24, y - s], [x + s * 0.94, y - s * 1.1]);
   } else line(c, color, s * 0.13, [x + s * 0.24, y - s], [x + s * 0.5, y - s * 0.66]);
 }
-
-/** Хоёр гар дээр дэлгэсэн хадаг: a, b — гарууд */
-export function hadag(c: Ctx, a: readonly [number, number], b: readonly [number, number], t: number, color = "#4aa8f0", dark = "#2b7fc8") {
-  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const drop = 16 + Math.sin(t * 2.4) * 1.2;
-  c.lineCap = "round";
-  for (const [tone, dy, width] of [[dark, 1.4, 4.4], [color, 0, 3.6]] as const) {
-    c.strokeStyle = tone;
-    c.lineWidth = width;
-    c.beginPath();
-    c.moveTo(a[0] - 1 + Math.sin(t * 2) * 1.6, a[1] + drop + dy);
-    c.quadraticCurveTo(a[0] - 1, a[1] + 5 + dy, a[0], a[1] - 1 + dy);
-    c.quadraticCurveTo(mx, my + 5 + dy, b[0], b[1] - 1 + dy);
-    c.quadraticCurveTo(b[0] + 1, b[1] + 5 + dy, b[0] + 1 + Math.sin(t * 2 + 1) * 1.6, b[1] + drop + dy);
-    c.stroke();
-  }
-}

@@ -1,5 +1,6 @@
 import { dot, fade, loop, rand, type Ctx } from "@/components/festive/scene/pen";
 import { drawPerson, type Look, type Pose } from "@/components/festive/scene/people";
+import { BUILDS } from "@/components/festive/scene/skeleton";
 
 // Баярын үзэгдэл: доод ирмэгээрээ газартай, урт тууз — сайтын нүүрний доод хэсэгт, аппын мэндчилгээний дээд талд. Өндөр нь
 // үргэлж 120 нэгж, газар нь GROUND дээр; өргөн нь дэлгэцээ дагана: өргөн байх тусам олон «тоглолт» (act) багтана.
@@ -18,12 +19,14 @@ export type Env = {
   card: boolean;
 };
 
-/** Нэг тоглолт: x = 0 — эзлэх зайныхаа голд. rank — бага нь түрүүлж багтана. side — дэлгэцийн төв баруун талд нь бол 1, зүүнд бол −1 */
+/** Нэг тоглолт: x = 0 — эзлэх зайныхаа голд. rank — бага нь түрүүлж багтана. side — дэлгэцийн төв баруун талд нь бол 1, зүүнд бол −1.
+ *  still — хөдлөхгүй эд зүйлс, live — хүмүүс, over — хүмүүсийн урдуур гарах хөдлөхгүй зүйлс (ширээ, өвс) */
 export type Act = {
   w: number;
   rank: number;
   still?: (c: Ctx, env: Env, side: 1 | -1) => void;
   live?: (c: Ctx, t: number, env: Env, side: 1 | -1) => void;
+  over?: (c: Ctx, env: Env, side: 1 | -1) => void;
 };
 
 type Moving = (c: Ctx, w: number, t: number, env: Env) => void;
@@ -66,27 +69,32 @@ export function place(acts: Act[], w: number, hole = 0): Placed[] {
     let x = from;
     return list.map((act) => {
       x += gap + act.w;
-      return { act, x: x - act.w / 2 };
+      // Талдаа багтахгүй ганц тоглолт дэлгэцийн захад тасрахгүй, гол руугаа шахагдана
+      const half = Math.min(w, act.w) / 2;
+      return { act, x: Math.min(Math.max(x - act.w / 2, half), w - half) };
     });
   });
 }
+
+/** Урд эгнээний хүний хэмжээ: эрэгтэй хүний өндөр 72 нэгж. Хүүхэд биеэрээ намхан тул мөн адил */
+export const K = 0.72;
 
 /** Нэг хүн: (x, y) — хөл нь, k — хэмжээ */
 export function person(c: Ctx, look: Look, x: number, y: number, k: number, pose: Pose = {}, shadow = "rgba(20,30,60,.24)") {
   c.save();
   c.translate(x, y);
   c.scale(k, k);
-  if (!pose.body) {
+  if (!pose.ride) {
+    const { limb, leg } = BUILDS[look.build];
+    const up = Math.max(0.35, 1 - (pose.jump ?? 0) / 55);
+    // Алхаж байхад сүүдэр нь хөлтэйгөө хамт сунана
+    const long = pose.walk === undefined ? 0 : Math.abs(Math.cos(pose.walk * Math.PI * 2)) * leg[0] * 0.5 * (pose.pace ?? 1);
     c.fillStyle = shadow;
-    const up = Math.max(0.4, 1 - (pose.jump ?? 0) / 60);
-    dot(c, 0, -0.5, 21 * up, 5.4 * up);
+    dot(c, (pose.sway ?? 0) * 30, 0.5, (12 + limb * 7 + long) * up, (2.6 + limb * 1.6) * up);
   }
   drawPerson(c, look, pose);
   c.restore();
 }
-
-/** Дүр бүр өөр үедээ анивчина */
-export const blink = (t: number, i = 0) => (t + i * 1.37) % (2.9 + (i % 3) * 0.7) < 0.12;
 
 // ---------- Газар ----------
 

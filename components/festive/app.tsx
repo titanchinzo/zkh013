@@ -69,7 +69,7 @@ function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | nul
   const playable = game?.id === festive.id;
   const pill = game && (hidden || !playable) && <SnowPill game={game} onPlay={onPlay} />;
   if (hidden) return pill || null;
-  const { cardTone, tall } = THEMES[festive.id];
+  const { cardTone } = THEMES[festive.id];
   const hide = () => {
     try {
       localStorage.setItem(key, "1");
@@ -83,7 +83,7 @@ function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | nul
         aria-label="Баярын мэндчилгээ"
         data-bayar="card"
       >
-        <FestiveScene id={festive.id} year={festive.year} kind="card" className={cn("relative", tall ? "h-44" : "h-28")} />
+        <FestiveScene id={festive.id} year={festive.year} kind="card" className="relative h-44" />
         <div className="p-4">
           <p className="text-base font-extrabold text-white">{festive.title}</p>
           <p className="mt-1 text-sm text-white/75">{festive.text}</p>
@@ -164,7 +164,7 @@ export function FestiveWelcome({ onPlay }: { onPlay: () => void }) {
   const festive = useFestive();
   const game = useSnowGame();
   if (!festive) return null;
-  const { cardTone, tall } = THEMES[festive.id];
+  const { cardTone } = THEMES[festive.id];
   const photo = photoOf(festive);
   const playable = game?.id === festive.id;
   return (
@@ -176,7 +176,8 @@ export function FestiveWelcome({ onPlay }: { onPlay: () => void }) {
         aria-label="Баярын мэндчилгээ"
         data-bayar="welcome"
       >
-        <FestiveScene id={festive.id} year={festive.year} kind="card" className={cn("relative", tall ? "h-64" : "h-40")} />
+        {/* Намхан цонхонд мэндчилгээтэйгээ багтана */}
+        <FestiveScene id={festive.id} year={festive.year} kind="card" className="relative h-[min(16rem,34vh)]" />
         <div className="flex flex-col items-center gap-3 px-10 pb-8 pt-6">
           <p className="text-balance text-2xl font-extrabold text-white">{festive.title}</p>
           <p className="text-balance text-white/80">{festive.text}</p>

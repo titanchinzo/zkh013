@@ -97,7 +97,7 @@ export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = fal
               target="_blank"
               rel="noopener noreferrer"
               data-bayar="credit"
-              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white/90 transition-colors hover:text-white"
+              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white hover:underline"
             >
               {/* Монгол бичгийн горимд кирилл нэргүй */}
               {!vertical && (
