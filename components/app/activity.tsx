@@ -3,8 +3,11 @@
 import { History } from "lucide-react";
 import { ActivityPanel } from "@/components/activity-panel";
 import { Screen } from "@/components/app/screen";
+import { REMOVED_TAG } from "@/lib/activity";
+import { closeNotifications } from "@/lib/notifications";
 
-// Утсан дээрх апп (зөвхөн супер админ): админ, хянагч, нийтлэгч, хүний нөөц хэн, хэзээ, юу хийсэн (/app?activity=1).
+// Утсан дээрх апп (зөвхөн супер админ): админ, хянагч, нийтлэгч, хүний нөөц хэн, хэзээ, юу хийсэн (/app?activity=1). Хэн нэгэн
+// юм устгахад мэдэгдэл очиж (lib/activity-server.ts), дарахад зөвхөн устгасан үйлдлүүд нээгдэнэ (/app?activity=removed).
 
 /** «Нүүр» дээрх мөр. today — өнөөдөр бүртгэгдсэн үйлдлийн тоо */
 export function ActivityCard({ today, onOpen }: { today: number; onOpen: () => void }) {
@@ -24,13 +27,17 @@ export function ActivityCard({ today, onOpen }: { today: number; onOpen: () => v
   );
 }
 
-export function ActivityScreen({ onBack }: { onBack: () => void }) {
+// Бүртгэл дэлгэц дээр гарсан тул мэдэгдэл нь утсан дээр үлдэх хэрэггүй
+const clearNotifications = () => closeNotifications(REMOVED_TAG);
+
+export function ActivityScreen({ onlyRemoved, onBack }: { onlyRemoved: boolean; onBack: () => void }) {
   return (
     <Screen title="Үйлдлийн бүртгэл" onBack={onBack}>
       <p className="text-xs text-muted-foreground">
-        Админ, хянагч, нийтлэгч, хүний нөөц хэн, хэзээ, юу нэмж, засаж, устгасан. Зөвхөн танд харагдана.
+        Админ, хянагч, нийтлэгч, хүний нөөц хэн, хэзээ, юу нэмж, засаж, устгасан. Зөвхөн танд харагдана. Хэн нэгэн юм
+        устгавал танд мэдэгдэл очно.
       </p>
-      <ActivityPanel />
+      <ActivityPanel onlyRemoved={onlyRemoved} onSeen={clearNotifications} />
     </Screen>
   );
 }

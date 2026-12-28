@@ -135,7 +135,8 @@ function urlBase64ToUint8Array(base64: string) {
 // «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
 // мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Сургалт» — сургалтын материал (?tab=training); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
 // хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready);
-// админ, хүний нөөц, нийтлэгчид сайтаар ирсэн зурвас (?inbox=1); супер админд үйлдлийн бүртгэл (?activity=1);
+// админ, хүний нөөц, нийтлэгчид сайтаар ирсэн зурвас (?inbox=1); супер админд үйлдлийн бүртгэл (?activity=1, зөвхөн
+// устгасан ?activity=removed);
 // «Автобус» — чиглэлүүд, автобусны байршил (?tab=bus, чиглэл ?route=<id>, чиглэлгүй автобус ?bus=<id>);
 // «Цасны тулаан» — шинэ жилийн тоглоом (?snow=1, хамт олны урилга ?snow=<код>)
 type Tab = "home" | "news" | "training" | "chat" | "phones" | "bus";
@@ -166,7 +167,8 @@ export function AlertApp() {
   const sitePage = params.get("page");
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
   const inbox = params.get("inbox") === "1";
-  const activity = params.get("activity") === "1";
+  const activityParam = params.get("activity");
+  const activity = activityParam === "1" || activityParam === "removed" ? activityParam : null;
   const bus = params.get("bus");
   const route = params.get("route");
   // Улирал нь биш, эсвэл админ хаасан бол тоглоом нээгдэхгүй — «Нүүр» харагдана
@@ -808,7 +810,7 @@ function ApprovedView({
   newsList: boolean;
   manage: ManageView | null;
   inbox: boolean;
-  activity: boolean;
+  activity: "1" | "removed" | null;
   // Газрын зураг дээр харж буй чиглэлгүй автобус, чиглэл
   bus: string | null;
   route: string | null;
@@ -886,7 +888,9 @@ function ApprovedView({
     const stop = onAppMessage((data) => {
       const url = openedUrl(data);
       if (!url || url === window.location.pathname + window.location.search) return;
-      if (/[?&](chat|news|inbox)=/.test(url)) {
+      // Нээлттэй «Үйлдлийн бүртгэл»-ийг шүүлттэй нь солиход «Буцах» нэг л удаа
+      const switched = /[?&]activity=/.test(url) && /[?&]activity=/.test(window.location.search);
+      if (!switched && /[?&](chat|news|inbox|activity)=/.test(url)) {
         pushed.current = true;
         window.history.pushState(null, "", url);
       } else window.history.replaceState(null, "", url);
@@ -920,7 +924,7 @@ function ApprovedView({
   // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл, ирсэн зурвас, үйлдлийн бүртгэл — feed.requests,
   // feed.messages, feed.activity нь зөвхөн эрхтэй хүнд ирдэг)
   const inboxShown = inbox && feed?.messages !== undefined;
-  const activityShown = activity && feed?.activity !== undefined;
+  const activityShown = activity !== null && feed?.activity !== undefined;
   const overlay = Boolean(
     chatWith || newsId || write || bus || route || snow || inboxShown || activityShown || (feed?.requests !== undefined && manage)
   );
@@ -1121,7 +1125,7 @@ function ApprovedView({
       {isHr && manage === "alerts" && <AlertManager onBack={closeManage} />}
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
       {inboxShown && <InboxScreen onBack={closeManage} onUnread={setInboxUnread} />}
-      {activityShown && <ActivityScreen onBack={closeManage} />}
+      {activityShown && <ActivityScreen key={activity} onlyRemoved={activity === "removed"} onBack={closeManage} />}
       {route && <RouteScreen key={route} id={route} onBack={closeBus} />}
       {bus && !route && <BusScreen selected={bus} onBack={closeBus} onSelect={selectBus} />}
       {game && snow && (

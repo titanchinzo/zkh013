@@ -109,6 +109,9 @@ export function activityIds(area: ActivityArea | null, removedOnly: boolean): Ac
   return IDS.filter((id) => (!area || areaOf(id) === area) && (!removedOnly || ACTIVITIES[id].kind === "delete"));
 }
 
+/** Хэн нэгэн юм устгахад супер админд очих мэдэгдлийн tag-ийн эхлэл (lib/activity-server.ts) */
+export const REMOVED_TAG = "activity-removed";
+
 /** Бүртгэлийг ийм хоног хадгална, дараа нь өөрөө устна */
 export const ACTIVITY_KEEP_DAYS = 2 * 365;
 

@@ -10,7 +10,7 @@ export default async function ActivityPage() {
         <h1 className="text-2xl font-bold text-foreground">Үйлдлийн бүртгэл</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Админ, хянагч, нийтлэгч, хүний нөөц сайт, аппад хэн, хэзээ, юу нэмж, засаж, устгасан. Зөвхөн танд харагдана, бүртгэлийг
-          хэн ч засаж, устгаж чадахгүй. Хоёр жил хадгална.
+          хэн ч засаж, устгаж чадахгүй. Хоёр жил хадгална. Хэн нэгэн юм устгавал таны утсан дээрх аппад мэдэгдэл очно.
         </p>
       </div>
       <ActivityPanel />

@@ -5,7 +5,7 @@ import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getApprovedDevice } from "@/lib/device";
 import { personnelLabel } from "@/lib/hr";
-import { canReview, handlesMessages, isHrRole, isRole, isSuperAdmin, resolveRole, type Role } from "@/lib/roles";
+import { canReview, handlesMessages, isHrRole, isSuperAdmin, resolveRole, type Role } from "@/lib/roles";
 import { hasAhmadFlag } from "@/lib/ahmad";
 
 // Хүсэлт илгээсэн хүн — сайтад нэвтэрсэн (Clerk) эсвэл хүний нөөцийн зөвшөөрсөн утсан дээрх апп.
@@ -15,6 +15,7 @@ import { hasAhmadFlag } from "@/lib/ahmad";
 // superAdmin — серверийн тохиргоогоор тогтоосон супер админ (role нь admin); ahmad — админы олгосон «Дурсамж» эрх (сайтын
 // «Дурсамж» хэсэгт пост бичнэ)
 type Access = { role: Role; superAdmin: boolean; name: string; ahmad: boolean };
+type Staff = Pick<Access, "role" | "superAdmin">;
 export type Actor = Access & { userId: string; via: "session" | "device" };
 
 type ClerkUser = {
@@ -27,7 +28,7 @@ const ROLE_TTL_MS = 60_000;
 const STAFF_TTL_MS = 5 * 60_000;
 const store = globalThis as {
   __zkhUserRoles?: Map<string, Access & { at: number }>;
-  __zkhStaff?: { ids: Map<string, Role>; at: number };
+  __zkhStaff?: { people: Map<string, Staff>; at: number };
 };
 const roles = (store.__zkhUserRoles ??= new Map());
 
@@ -81,35 +82,41 @@ export async function getActorId(): Promise<string | null> {
 }
 
 /** Эрхтэй бүх хэрэглэгч (Clerk-ээс, 5 минутын кэштэй) — мэдэгдэл хэнд илгээхийг шийдэхэд */
-async function staffRoles(): Promise<Map<string, Role>> {
+async function staffAccess(): Promise<Map<string, Staff>> {
   const cached = store.__zkhStaff;
-  if (cached && Date.now() - cached.at < STAFF_TTL_MS) return cached.ids;
+  if (cached && Date.now() - cached.at < STAFF_TTL_MS) return cached.people;
   const client = await clerkClient();
-  const ids = new Map<string, Role>();
+  const people = new Map<string, Staff>();
   for (let offset = 0; ; offset += 500) {
     const { data } = await client.users.getUserList({ limit: 500, offset });
     for (const user of data) {
-      const role = roleOf(user);
-      if (isRole(role)) ids.set(user.id, role);
+      const { role, superAdmin } = accessOf(user);
+      if (role) people.set(user.id, { role, superAdmin });
     }
     if (data.length < 500) break;
   }
-  store.__zkhStaff = { ids, at: Date.now() };
-  return ids;
+  store.__zkhStaff = { people, at: Date.now() };
+  return people;
 }
 
 /** Эрх нь can-д таарсан, утсаа бүртгүүлсэн хүмүүс — except-ийг хасна */
-async function staffWithApp(can: (role: Role) => boolean, except?: string): Promise<string[]> {
+async function staffWithApp(can: (who: Staff) => boolean, except?: string): Promise<string[]> {
   await connectToDatabase();
-  const [staff, withApp] = await Promise.all([staffRoles(), Device.distinct("userId", { status: "approved" })]);
-  return (withApp as string[]).filter((id) => id !== except && can(staff.get(id) ?? null));
+  const [staff, withApp] = await Promise.all([staffAccess(), Device.distinct("userId", { status: "approved" })]);
+  return (withApp as string[]).filter((id) => {
+    const who = staff.get(id);
+    return id !== except && who && can(who);
+  });
 }
 
 /** Хүний нөөцийн эрхтэй хүмүүс: хүний нөөц, админ */
-export const hrStaffIds = (except?: string) => staffWithApp(isHrRole, except);
+export const hrStaffIds = (except?: string) => staffWithApp((who) => isHrRole(who.role), except);
 
 /** Мэдээ хянах эрхтэй хүмүүс: хянагч, админ */
-export const newsReviewerIds = (except?: string) => staffWithApp(canReview, except);
+export const newsReviewerIds = (except?: string) => staffWithApp((who) => canReview(who.role), except);
 
 /** Сайтаар ирсэн зурвасыг хариуцдаг хүмүүс: админ, хүний нөөц, нийтлэгч */
-export const messageStaffIds = () => staffWithApp(handlesMessages);
+export const messageStaffIds = () => staffWithApp((who) => handlesMessages(who.role));
+
+/** Супер админ — үйлдлийн бүртгэлийн мэдэгдэл */
+export const superAdminIds = (except?: string) => staffWithApp((who) => who.superAdmin, except);

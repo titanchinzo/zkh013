@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTIVITIES, ACTIVITY_AREAS, activityRoleLabel, type ActivityKind, type ActivityView } from "@/lib/activity";
+import { onAppMessage } from "@/lib/desktop-client";
 import { addDays, formatDay, toUbInput, todayUb } from "@/lib/hr";
 import { usePolling } from "@/lib/use-polling";
 
@@ -26,7 +27,8 @@ function dayTitle(date: string, today: string) {
   return `${date.slice(0, 4) === today.slice(0, 4) ? "" : `${date.slice(0, 4)} оны `}${formatDay(date)}`;
 }
 
-export function ActivityPanel() {
+/** onlyRemoved — «Зөвхөн устгасан»-аар нээнэ (мэдэгдлээс); onSeen — сүүлийн үйлдлүүд дэлгэц дээр гарсан */
+export function ActivityPanel({ onlyRemoved = false, onSeen }: { onlyRemoved?: boolean; onSeen?: () => void }) {
   const [items, setItems] = useState<ActivityView[] | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [more, setMore] = useState(false);
@@ -34,7 +36,7 @@ export function ActivityPanel() {
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState("");
   const [area, setArea] = useState("");
-  const [removed, setRemoved] = useState(false);
+  const [removed, setRemoved] = useState(onlyRemoved);
   // Цааш нь үзэж байхад жагсаалт өөрөө шинэчлэгдэж эхлэл рүүгээ үсрэхгүй
   const [paged, setPaged] = useState(false);
   // Шүүлтийг хурдан солиход хоцорсон хариу шинийг дарж бичихгүй
@@ -60,13 +62,25 @@ export function ActivityPanel() {
     setMore(page.more);
     setPaged(false);
     if (page.people) setPeople(page.people);
-  }, [read]);
+    if (!who && !area) onSeen?.();
+  }, [read, who, area, onSeen]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch on mount, and when a filter changes
     load();
   }, [load]);
   usePolling(load, 30_000, !paged);
+  // Нээлттэй байхад ирсэн мэдэгдлийг дарвал шууд шинэчилнэ; өөр хүн, хэсгээр шүүсэн байсан ч дөнгөж хийсэн нь харагдана
+  useEffect(
+    () =>
+      onAppMessage((data) => {
+        if (data?.type !== "open") return;
+        setWho("");
+        setArea("");
+        load();
+      }),
+    [load]
+  );
 
   async function older() {
     const last = items?.at(-1);
