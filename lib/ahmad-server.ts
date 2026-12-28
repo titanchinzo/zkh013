@@ -1,14 +1,15 @@
 import "server-only";
 import { currentUser } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
-import { userRole } from "@/lib/actor";
+import { accessOf, userRole } from "@/lib/actor";
+import { oneLine, type Who } from "@/lib/activity-server";
 import { peekApprovedDevice } from "@/lib/device";
 import AhmadPost from "@/lib/models/AhmadPost";
 import Personnel from "@/lib/models/Personnel";
-import { canReview, resolveRole } from "@/lib/roles";
+import { canReview } from "@/lib/roles";
 import { personnelLabel } from "@/lib/hr";
 import { isStoredFileUrl } from "@/lib/images";
-import { AHMAD_PER_PAGE, hasAhmadFlag, type AhmadPostView } from "@/lib/ahmad";
+import { AHMAD_PER_PAGE, type AhmadPostView } from "@/lib/ahmad";
 
 export type AhmadViewer = {
   userId: string;
@@ -16,6 +17,7 @@ export type AhmadViewer = {
   name: string;
   canPost: boolean; // «Дурсамж» эрхтэй эсвэл админ
   canReview: boolean; // хянагч, админ
+  who: Who; // үйлдлийн бүртгэлд — нэр нь и-мэйл байж болзошгүй, нийтэд гаргахгүй
 };
 
 const personLabel = async (userId: string) => {
@@ -31,18 +33,20 @@ const personLabel = async (userId: string) => {
 export async function ahmadViewer(): Promise<AhmadViewer | null> {
   const user = await currentUser();
   if (user) {
-    const role = resolveRole(user.publicMetadata as { role?: string }, user.primaryEmailAddress?.emailAddress);
+    const access = accessOf(user);
+    const { role, ahmad } = access;
     // И-мэйлийг нийтэд хэзээ ч гаргахгүй
     const name = (await personLabel(user.id)) ?? (user.fullName?.trim() || "Ахмад");
-    return { userId: user.id, name, canPost: hasAhmadFlag(user.publicMetadata) || role === "admin", canReview: canReview(role) };
+    return { userId: user.id, name, canPost: ahmad || role === "admin", canReview: canReview(role), who: { ...access, userId: user.id } };
   }
   const device = await peekApprovedDevice();
   if (!device) return null;
-  const { role, name: clerkName, ahmad } = await userRole(device.userId);
+  const access = await userRole(device.userId);
+  const { role, name: clerkName, ahmad } = access;
   // userRole-ийн нэр Clerk-д нэр бичээгүй бол и-мэйл байдаг — нийтэд гаргахгүй
   const fallback = clerkName.trim() && !clerkName.includes("@") && clerkName !== "Тодорхойгүй" ? clerkName.trim() : "Ахмад";
   const name = (await personLabel(device.userId)) ?? fallback;
-  return { userId: device.userId, name, canPost: ahmad || role === "admin", canReview: canReview(role) };
+  return { userId: device.userId, name, canPost: ahmad || role === "admin", canReview: canReview(role), who: { ...access, userId: device.userId } };
 }
 
 /** Зөвхөн энэ хэсэгт оруулсан зураг (/uploads/ahmad/… эсвэл Vercel Blob-ийн ahmad/…) */
@@ -68,6 +72,9 @@ export type PostDoc = {
   publishedAt?: Date | null;
   hearts?: string[];
 };
+
+/** Үйлдлийн бүртгэлд: бичвэрийн эхлэл, бичвэргүй бол зургийн тоо */
+export const postLabel = (post: Pick<PostDoc, "text" | "images">) => oneLine(post.text ?? "", 120) || `Зураг (${post.images?.length ?? 0})`;
 
 export function toView(doc: PostDoc, viewerId?: string | null): AhmadPostView {
   const hearts = doc.hearts ?? [];

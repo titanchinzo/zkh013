@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Input } from "@/components/ui/input";
-import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { ROLE_LABELS, SUPER_ADMIN_LABEL, type Role } from "@/lib/roles";
 
 // name — алба хаагчийн бүртгэл дэх цол, нэр (бүртгэлгүй бол хоосон байж болно); unit — бүлэг эсвэл албан тушаал
 type UserRow = {
@@ -13,6 +13,9 @@ type UserRow = {
   inactive: boolean;
   email: string;
   role: Role;
+  superAdmin: boolean;
+  // Эрхийг нь солих, хаах, устгах боломжгүй: өөрөө, супер админ; админыг зөвхөн супер админ
+  locked: boolean;
   // «Дурсамж» эрх — сайтын «Дурсамж» хэсэгт түүхэн зураг, дурсамж нийтэлнэ (хянагч зөвшөөрнө)
   ahmad: boolean;
   banned: boolean;
@@ -25,24 +28,33 @@ type InvitationRow = {
   email: string;
   role: Role;
   createdAt: number;
+  locked: boolean;
 };
 
 const ROLE_HELP: [NonNullable<Role>, string][] = [
   ["publisher", "мэдээ бэлтгэж оруулна, өөрийн нийтлэгдээгүй мэдээг засна, сургалтын материал, сайтаар ирсэн зурвасыг хариуцна"],
   ["moderator", "ирсэн мэдээг хянаж зөвшөөрнө эсвэл татгалзана"],
   ["hr", "алба хаагчдын ирц, харуул хоногийн манаа, утасны бүртгэл, зарлан мэдээллийг удирдана, сайтаар ирсэн зурвасыг хариуцна (мэдээтэй ажиллахгүй)"],
-  ["admin", "бүх мэдээ, сургалтын материал, хэрэглэгчийн эрхийг удирдана"],
+  ["admin", "бүх мэдээ, сургалтын материал, хэрэглэгчийн эрхийг удирдана. Админ эрхийг зөвхөн супер админ олгож, хасна"],
 ];
 
-const ROLE_OPTIONS = (
+/** withAdmin — «Админ» сонголттой (супер админд, эсвэл аль хэдийн админ байгаа хүний мөрөнд) */
+const roleOptions = (withAdmin: boolean) => (
   <>
     <option value="none">Эрхгүй (зөвхөн утасны апп)</option>
     <option value="publisher">{ROLE_LABELS.publisher}</option>
     <option value="moderator">{ROLE_LABELS.moderator}</option>
     <option value="hr">{ROLE_LABELS.hr}</option>
-    <option value="admin">{ROLE_LABELS.admin}</option>
+    {withAdmin && <option value="admin">{ROLE_LABELS.admin}</option>}
   </>
 );
+
+/** Яагаад өөрчилж болохгүйг товч дээр нь */
+function lockReason(u: UserRow) {
+  if (!u.locked) return undefined;
+  if (u.isMe) return "Өөрийн эрхийг өөрчлөх, өөрийгөө хаах, устгах боломжгүй";
+  return u.superAdmin ? "Супер админы бүртгэлийг өөрчлөх боломжгүй" : "Админы бүртгэлийг зөвхөн супер админ өөрчилнө";
+}
 
 const selectClass = "h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
 const smallButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border-border text-foreground disabled:opacity-40";
@@ -51,6 +63,8 @@ const dangerButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
+  // Супер админ — админ эрх олгож чадна
+  const [canGrantAdmin, setCanGrantAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,6 +76,7 @@ export default function AdminUsersPage() {
     const data = await res.json();
     setUsers(data.users ?? []);
     setInvitations(data.invitations ?? []);
+    setCanGrantAdmin(data.canGrantAdmin === true);
     setLoading(false);
   }, []);
 
@@ -158,7 +173,7 @@ export default function AdminUsersPage() {
         <div className="flex flex-wrap gap-3">
           <Input name="email" type="email" required placeholder="name@example.com" className="flex-1 min-w-60" />
           <select name="role" defaultValue="publisher" className={`${selectClass} h-10`} aria-label="Эрх">
-            {ROLE_OPTIONS}
+            {roleOptions(canGrantAdmin)}
           </select>
           <button
             type="submit"
@@ -205,7 +220,7 @@ export default function AdminUsersPage() {
                           {new Date(inv.createdAt).toLocaleDateString("mn-MN")}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button onClick={() => revokeInvitation(inv)} className={dangerButton}>
+                          <button onClick={() => revokeInvitation(inv)} disabled={inv.locked} className={dangerButton}>
                             Цуцлах
                           </button>
                         </td>
@@ -256,21 +271,28 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
                       <td className="px-4 py-3">
-                        <select
-                          value={u.role ?? "none"}
-                          disabled={u.isMe}
-                          title={u.isMe ? "Өөрийн эрхийг өөрчлөх боломжгүй" : undefined}
-                          onChange={(e) => setRole(u.id, e.target.value)}
-                          className={`${selectClass} disabled:opacity-50`}
-                          aria-label={`${u.email} эрх`}
-                        >
-                          {ROLE_OPTIONS}
-                        </select>
+                        {u.superAdmin ? (
+                          <span className="whitespace-nowrap font-semibold text-primary" title={lockReason(u)}>
+                            {SUPER_ADMIN_LABEL}
+                          </span>
+                        ) : (
+                          <select
+                            value={u.role ?? "none"}
+                            disabled={u.locked}
+                            title={lockReason(u)}
+                            onChange={(e) => setRole(u.id, e.target.value)}
+                            className={`${selectClass} disabled:opacity-50`}
+                            aria-label={`${u.email} эрх`}
+                          >
+                            {roleOptions(canGrantAdmin || u.role === "admin")}
+                          </select>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <input
                           type="checkbox"
                           checked={u.ahmad}
+                          disabled={u.locked && !u.isMe}
                           onChange={(e) => setAhmad(u.id, e.target.checked)}
                           className="size-4 accent-primary"
                           aria-label={`${u.email} — «Дурсамж» эрх`}
@@ -280,10 +302,10 @@ export default function AdminUsersPage() {
                         {u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleDateString("mn-MN") : "—"}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
-                        <button onClick={() => setBanned(u, !u.banned)} disabled={u.isMe} className={smallButton}>
+                        <button onClick={() => setBanned(u, !u.banned)} disabled={u.locked} title={lockReason(u)} className={smallButton}>
                           {u.banned ? "Нээх" : "Хаах"}
                         </button>
-                        <button onClick={() => remove(u)} disabled={u.isMe} className={dangerButton}>
+                        <button onClick={() => remove(u)} disabled={u.locked} title={lockReason(u)} className={dangerButton}>
                           Устгах
                         </button>
                       </td>

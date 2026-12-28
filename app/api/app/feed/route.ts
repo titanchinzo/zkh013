@@ -3,6 +3,7 @@ import { getApprovedDevice } from "@/lib/device";
 import Alert from "@/lib/models/Alert";
 import { visibleNow } from "@/lib/alerts";
 import { userRole } from "@/lib/actor";
+import { activityToday } from "@/lib/activity-server";
 import News from "@/lib/models/News";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
 import { canReview, handlesMessages, isHrRole } from "@/lib/roles";
@@ -10,12 +11,12 @@ import ContactMessage from "@/lib/models/ContactMessage";
 import Device from "@/lib/models/Device";
 
 async function newsBadge(userId: string) {
-  const { role } = await userRole(userId);
+  const { role, superAdmin } = await userRole(userId);
   const [pending, latest] = await Promise.all([
     canReview(role) ? News.countDocuments({ status: "pending" }) : 0,
     News.findOne({ status: "published" }).sort({ createdAt: -1 }).select("createdAt").lean<{ createdAt: Date }>(),
   ]);
-  return { role, pending, latestAt: latest?.createdAt ?? null };
+  return { superAdmin, badge: { role, pending, latestAt: latest?.createdAt ?? null } };
 }
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
 import Personnel from "@/lib/models/Personnel";
@@ -31,7 +32,7 @@ export async function GET() {
   const device = await getApprovedDevice();
   if (!device) return NextResponse.json({ error: "Энэ утсыг хүний нөөц зөвшөөрөөгүй байна" }, { status: 403 });
 
-  const [news, training] = await Promise.all([
+  const [{ badge: news, superAdmin }, training] = await Promise.all([
     newsBadge(device.userId),
     TrainingMaterial.findOne().sort({ createdAt: -1 }).select("createdAt").lean<{ createdAt: Date }>(),
   ]);
@@ -109,6 +110,8 @@ export async function GET() {
     ...(isHrRole(news.role) ? { requests: await Device.countDocuments({ status: "pending" }) } : {}),
     // Сайтаар ирсэн, уншаагүй зурвасын тоо — зөвхөн хариуцдаг хүнд: админ, хүний нөөц, нийтлэгч (бусдад байхгүй)
     ...(handlesMessages(news.role) ? { messages: await ContactMessage.countDocuments({ read: false }) } : {}),
+    // Өнөөдөр бүртгэгдсэн үйлдлийн тоо («Үйлдлийн бүртгэл») — зөвхөн супер админд
+    ...(superAdmin ? { activity: await activityToday() } : {}),
     nextDuty: next?.date ?? null,
     alerts: alerts.map((a) => ({
       id: String(a._id),

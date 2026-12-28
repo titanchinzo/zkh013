@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { userRole } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { getApprovedDevice } from "@/lib/device";
 import Personnel from "@/lib/models/Personnel";
 import { parseEmail, sendInvitation } from "@/lib/invite";
@@ -37,5 +39,6 @@ export async function POST(req: NextRequest) {
   }
   const result = await sendInvitation(email, { invitedBy: userId });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+  await logActivity({ ...(await userRole(userId)), userId }, "personnel.invite", email);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

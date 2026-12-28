@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import TrainingMaterial from "@/lib/models/TrainingMaterial";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getSessionActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { canManageTraining } from "@/lib/roles";
-import { parseTrainingInput } from "@/lib/training";
+import { parseTrainingInput, trainingTypeLabel } from "@/lib/training";
+import { trainingCategoryLabel } from "@/lib/training-categories";
 import { warmMgl } from "@/lib/mgl/convert";
 import { announceTraining } from "@/lib/content-notify";
 
@@ -16,10 +17,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await currentUser();
-  const role = await getCurrentRole();
+  const actor = await getSessionActor();
   // Админ, нийтлэгч (сургалт бэлтгэлийг хариуцна)
-  if (!user || !canManageTraining(role)) {
+  if (!actor || !canManageTraining(actor.role)) {
     return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   }
 
@@ -29,10 +29,11 @@ export async function POST(req: NextRequest) {
   }
 
   await connectToDatabase();
-  const material = await TrainingMaterial.create({ ...parsed.data, createdBy: user.id });
+  const material = await TrainingMaterial.create({ ...parsed.data, createdBy: actor.userId });
+  await logActivity(actor, "training.create", material.title, trainingCategoryLabel(material.category), trainingTypeLabel(material));
   // Монгол бичгийн хувилбарыг хариу илгээсний дараа бэлдэнэ
   warmMgl([material.title, material.description ?? ""]);
   // Бүх алба хаагчийн утсанд «Шинэ сургалтын материал» (оруулсан хүнээс бусад)
-  after(() => announceTraining(material, [user.id]));
+  after(() => announceTraining(material, [actor.userId]));
   return NextResponse.json({ material }, { status: 201 });
 }

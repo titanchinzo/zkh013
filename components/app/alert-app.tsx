@@ -32,6 +32,7 @@ import { isNewsRole, type Role } from "@/lib/roles";
 import { Directory } from "@/components/app/directory";
 import { DeviceRequests } from "@/components/app/device-requests";
 import { InboxCard, InboxScreen } from "@/components/app/inbox";
+import { ActivityCard, ActivityScreen } from "@/components/app/activity";
 import { AlertManager, DutyManager, HrTools, MANAGE_VIEWS, ReadinessManager, type ManageView } from "@/components/app/manage";
 import { IphoneBypassSection, type BypassInfo } from "@/components/app/iphone-bypass";
 import { LOCK_EVENT, LockScreen, PinLockScreen, inLockCeremony } from "@/components/app/app-lock";
@@ -119,6 +120,8 @@ type Feed = {
   requests?: number;
   // Сайтаар ирсэн, уншаагүй зурвасын тоо — зөвхөн хариуцдаг хүнд: админ, хүний нөөц, нийтлэгч (бусдад байхгүй)
   messages?: number;
+  // Өнөөдөр бүртгэгдсэн үйлдлийн тоо — зөвхөн супер админд (бусдад байхгүй)
+  activity?: number;
 };
 
 const button = "w-full h-11 rounded-md bg-primary text-primary-foreground font-semibold disabled:opacity-50";
@@ -132,7 +135,7 @@ function urlBase64ToUint8Array(base64: string) {
 // «Нүүр» — зарлан мэдээлэл, харуулын хуваарь, бүртгэл; «Сайт» — ангийн вэб сайт утсан дээр харагддаг шигээ (?tab=news),
 // мэдээ хянагч, нийтлэгчид «Мэдээ удирдах» — хянах, бичих (?tab=news&list=1, ?news=<id>, ?write=new|<id>); «Сургалт» — сургалтын материал (?tab=training); «Чат» — алба хаагчид хоорондоо (?tab=chat, ?chat=<userId>); «Утас» — утасны жагсаалт (?tab=phones);
 // хүний нөөц, админд «Нүүр»-ээс манаа томилох, зарлан мэдээлэх, дохионы бэлэн байдал (?manage=duty|alerts|ready);
-// админ, хүний нөөц, нийтлэгчид сайтаар ирсэн зурвас (?inbox=1);
+// админ, хүний нөөц, нийтлэгчид сайтаар ирсэн зурвас (?inbox=1); супер админд үйлдлийн бүртгэл (?activity=1);
 // «Автобус» — чиглэлүүд, автобусны байршил (?tab=bus, чиглэл ?route=<id>, чиглэлгүй автобус ?bus=<id>);
 // «Цасны тулаан» — шинэ жилийн тоглоом (?snow=1, хамт олны урилга ?snow=<код>)
 type Tab = "home" | "news" | "training" | "chat" | "phones" | "bus";
@@ -163,6 +166,7 @@ export function AlertApp() {
   const sitePage = params.get("page");
   const manage: ManageView | null = MANAGE_VIEWS.find((view) => view === manageParam) ?? null;
   const inbox = params.get("inbox") === "1";
+  const activity = params.get("activity") === "1";
   const bus = params.get("bus");
   const route = params.get("route");
   // Улирал нь биш, эсвэл админ хаасан бол тоглоом нээгдэхгүй — «Нүүр» харагдана
@@ -332,6 +336,7 @@ export function AlertApp() {
           newsList={newsList}
           manage={manage}
           inbox={inbox}
+          activity={activity}
           bus={bus}
           route={route}
           game={game}
@@ -786,6 +791,7 @@ function ApprovedView({
   newsList,
   manage,
   inbox,
+  activity,
   bus,
   route,
   game,
@@ -802,6 +808,7 @@ function ApprovedView({
   newsList: boolean;
   manage: ManageView | null;
   inbox: boolean;
+  activity: boolean;
   // Газрын зураг дээр харж буй чиглэлгүй автобус, чиглэл
   bus: string | null;
   route: string | null;
@@ -910,11 +917,12 @@ function ApprovedView({
       window.history.back();
     } else window.history.replaceState(null, "", "/app?tab=chat");
   }, []);
-  // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл, ирсэн зурвас — feed.requests, feed.messages нь
-  // зөвхөн эрхтэй хүнд ирдэг)
+  // Бүтэн дэлгэцийн хэсэг нээлттэй (чат, мэдээ, хүний нөөцийн хэрэгсэл, ирсэн зурвас, үйлдлийн бүртгэл — feed.requests,
+  // feed.messages, feed.activity нь зөвхөн эрхтэй хүнд ирдэг)
   const inboxShown = inbox && feed?.messages !== undefined;
+  const activityShown = activity && feed?.activity !== undefined;
   const overlay = Boolean(
-    chatWith || newsId || write || bus || route || snow || inboxShown || (feed?.requests !== undefined && manage)
+    chatWith || newsId || write || bus || route || snow || inboxShown || activityShown || (feed?.requests !== undefined && manage)
   );
   const switchTab = (next: Tab) => {
     // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
@@ -982,6 +990,10 @@ function ApprovedView({
   const openInbox = useCallback(() => {
     pushed.current = true;
     window.history.pushState(null, "", "/app?inbox=1");
+  }, []);
+  const openActivity = useCallback(() => {
+    pushed.current = true;
+    window.history.pushState(null, "", "/app?activity=1");
   }, []);
   const setInboxUnread = useCallback((messages: number) => setFeed((f) => f && { ...f, messages }), []);
   const closeManage = useCallback(() => {
@@ -1066,6 +1078,7 @@ function ApprovedView({
             onRequests={setRequests}
             onManage={openManage}
             onInbox={openInbox}
+            onActivity={openActivity}
             onPlay={openSnow}
           />
         ) : (
@@ -1108,6 +1121,7 @@ function ApprovedView({
       {isHr && manage === "alerts" && <AlertManager onBack={closeManage} />}
       {isHr && manage === "ready" && <ReadinessManager onBack={closeManage} />}
       {inboxShown && <InboxScreen onBack={closeManage} onUnread={setInboxUnread} />}
+      {activityShown && <ActivityScreen onBack={closeManage} />}
       {route && <RouteScreen key={route} id={route} onBack={closeBus} />}
       {bus && !route && <BusScreen selected={bus} onBack={closeBus} onSelect={selectBus} />}
       {game && snow && (
@@ -1248,8 +1262,8 @@ function BottomNav({
 }
 
 /**
- * «Нүүр»: утасны хүсэлт (хүний нөөц, админ), ирсэн зурвас (админ, хүний нөөц, нийтлэгч), миний бүртгэл, дараагийн
- * манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх
+ * «Нүүр»: утасны хүсэлт (хүний нөөц, админ), ирсэн зурвас (админ, хүний нөөц, нийтлэгч), үйлдлийн бүртгэл (супер админ),
+ * миний бүртгэл, дараагийн манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх
  */
 function HomeView({
   feed,
@@ -1260,6 +1274,7 @@ function HomeView({
   onRequests,
   onManage,
   onInbox,
+  onActivity,
   onPlay,
 }: {
   feed: Feed;
@@ -1270,6 +1285,7 @@ function HomeView({
   onRequests: (count: number) => void;
   onManage: (view: ManageView) => void;
   onInbox: () => void;
+  onActivity: () => void;
   onPlay: () => void;
 }) {
   return (
@@ -1278,6 +1294,8 @@ function HomeView({
       {feed.requests !== undefined && <DeviceRequests onCount={onRequests} onChange={onChange} />}
       {/* Админ, хүний нөөц, нийтлэгчид: сайтаар ирсэн зурвас */}
       {feed.messages !== undefined && <InboxCard unread={feed.messages} onOpen={onInbox} />}
+      {/* Супер админд: бусад ажилтан юу хийсэн */}
+      {feed.activity !== undefined && <ActivityCard today={feed.activity} onOpen={onActivity} />}
       {/* Компьютерийн апп дээр эрхтэй хэрэглэгчид утасны маягийн хялбар хэрэгсэл биш, вэбийн бүрэн удирдлагын самбарыг
           (эрхийнхээ дагуу) ашиглана. Утасны апп-д урьдын адил HrTools харагдана. */}
       {feed.news?.role != null && (

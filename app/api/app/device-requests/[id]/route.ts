@@ -16,6 +16,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const action = body?.action;
   if (action !== "approve" && action !== "reject") return NextResponse.json({ error: "Буруу үйлдэл" }, { status: 400 });
 
-  const result = await decideDevice(id, { action, personnelId: body?.personnelId }, actor.userId);
+  const result = await decideDevice(id, { action, personnelId: body?.personnelId }, actor);
   return result.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: result.error }, { status: result.status });
 }

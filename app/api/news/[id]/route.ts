@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import News, { STAFF_ONLY_FIELDS } from "@/lib/models/News";
 import { getActor } from "@/lib/actor";
+import { POST_STATUS, changedFields, logActivity, madeBy } from "@/lib/activity-server";
 import { notifyReviewers } from "@/lib/news-notify";
 import { isNewsRole } from "@/lib/roles";
 import { createImagePreparer } from "@/lib/image-import";
@@ -10,6 +11,18 @@ import { MEDIA_URL_ERROR } from "@/lib/media";
 import { prepareMediaUrl } from "@/lib/media-server";
 import { deleteRemovedFiles, parseNewsVideos } from "@/lib/news-files";
 import { warmMgl } from "@/lib/mgl/convert";
+
+// Үйлдлийн бүртгэлд: засварласан талбарууд
+const FIELDS = {
+  title: "гарчиг",
+  excerpt: "товч тайлбар",
+  content: "агуулга",
+  imageUrl: "нүүр зураг",
+  images: "зургийн цомог",
+  videos: "бичлэг",
+  mediaUrl: "видео холбоос",
+};
+const authorOf = (news: { authorId: string; authorName: string; createdAt: Date }) => ({ id: news.authorId, name: news.authorName, at: news.createdAt });
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -66,7 +79,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: MEDIA_URL_ERROR }, { status: 400 });
   }
 
-  const previous = await News.findOne(target).select("imageUrl images videos").lean();
+  const previous = await News.findOne(target).select([...Object.keys(FIELDS), "status"]).lean();
   const news = await News.findOneAndUpdate(
     target,
     {
@@ -83,8 +96,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   );
 
   if (!news) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
-  // Мэдээнээс хассан зураг, бичлэгийг серверийн дискнээс устгана
-  if (previous) await deleteRemovedFiles(previous, news);
+  if (previous) {
+    const edited = changedFields(previous, news, FIELDS);
+    const moved = previous.status !== news.status && `Төлөв: ${POST_STATUS[previous.status]} → ${POST_STATUS[news.status]}`;
+    const renamed = previous.title !== news.title && `Өмнөх гарчиг: ${previous.title}`;
+    if (edited || moved) await logActivity(actor!, "news.edit", news.title, edited, renamed, moved, madeBy(actor!, "бичсэн", authorOf(news)));
+    // Мэдээнээс хассан зураг, бичлэгийг серверийн дискнээс устгана
+    await deleteRemovedFiles(previous, news);
+  }
   // Монгол бичгийн хувилбарыг хариу илгээсний дараа бэлдэнэ
   warmMgl([news.title, news.excerpt, news.content]);
   // Нийтлэгчийн засварласан мэдээ дахин хяналтад орсон тул хянагчдад мэдэгдэнэ
@@ -93,7 +112,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if ((await getActor())?.role !== "admin") {
+  const actor = await getActor();
+  if (actor?.role !== "admin") {
     return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   }
 
@@ -101,6 +121,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
   await connectToDatabase();
   const deleted = await News.findByIdAndDelete(id).lean();
-  if (deleted) await deleteRemovedFiles(deleted, null);
+  if (deleted) {
+    await logActivity(actor, "news.delete", deleted.title, madeBy(actor, "бичсэн", authorOf(deleted)), `Төлөв: ${POST_STATUS[deleted.status]}`);
+    await deleteRemovedFiles(deleted, null);
+  }
   return NextResponse.json({ ok: true });
 }

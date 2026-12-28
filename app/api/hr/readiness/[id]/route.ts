@@ -4,8 +4,10 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getActor } from "@/lib/actor";
+import { logActivity, nameOfUser } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { phoneKind } from "@/lib/bypass";
+import { personnelLabel } from "@/lib/hr";
 import { getBypassNumbers } from "@/lib/settings";
 
 /**
@@ -30,15 +32,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .lean<{ userId: string; label: string; bypass?: { at?: Date } }>();
   if (!device) return NextResponse.json({ error: "Утас олдсонгүй" }, { status: 404 });
   if (alarm !== null) {
-    const { matchedCount } = await Personnel.updateOne({ userId: device.userId }, { $set: { noAlarm: !alarm } });
-    return matchedCount
-      ? NextResponse.json({ ok: true })
-      : NextResponse.json({ error: "Алба хаагчийн бүртгэлтэй холбогдоогүй утас" }, { status: 400 });
+    const before = await Personnel.findOneAndUpdate({ userId: device.userId }, { $set: { noAlarm: !alarm } })
+      .select("rank name noAlarm")
+      .lean<{ rank: string; name: string; noAlarm?: boolean }>();
+    if (!before) return NextResponse.json({ error: "Алба хаагчийн бүртгэлтэй холбогдоогүй утас" }, { status: 400 });
+    // Байсан хэвээр нь дарсан бол бүртгэхгүй
+    if (alarm === Boolean(before.noAlarm)) {
+      await logActivity(actor, "readiness.alarm", personnelLabel(before), alarm ? "Илгээдэг болгосон" : "Илгээхгүй болгосон");
+    }
+    return NextResponse.json({ ok: true });
   }
   if (phoneKind(device.label) !== "iphone") return NextResponse.json({ error: "Утас олдсонгүй" }, { status: 404 });
 
   if (result === "silent") {
     await Device.updateOne({ _id: id }, { $unset: { bypass: 1 } });
+    await logActivity(actor, "readiness.test", await nameOfUser(device.userId), "Дуугараагүй");
     return NextResponse.json({ ok: true });
   }
   const numbers = await getBypassNumbers();
@@ -49,5 +57,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     { _id: id },
     { $set: { bypass: { numbers, at: device.bypass?.at ?? now, testedAt: now, testedBy: actor.userId } } }
   );
+  await logActivity(actor, "readiness.test", await nameOfUser(device.userId), "Дуугарсан");
   return NextResponse.json({ ok: true });
 }

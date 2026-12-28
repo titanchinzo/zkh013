@@ -5,15 +5,17 @@ import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getApprovedDevice } from "@/lib/device";
 import { personnelLabel } from "@/lib/hr";
-import { canReview, handlesMessages, isHrRole, isRole, resolveRole, type Role } from "@/lib/roles";
+import { canReview, handlesMessages, isHrRole, isRole, isSuperAdmin, resolveRole, type Role } from "@/lib/roles";
 import { hasAhmadFlag } from "@/lib/ahmad";
 
 // Хүсэлт илгээсэн хүн — сайтад нэвтэрсэн (Clerk) эсвэл хүний нөөцийн зөвшөөрсөн утсан дээрх апп.
 // Эрх нь аль алинд Clerk-ийн publicMetadata.role. Апп Clerk-ийн 7 хоногийн нэвтрэлтээс хамаардаггүй тул утасны
 // эзний эрхийг Clerk-ээс серверт уншина (минут тутам шинэчилнэ).
 
-// ahmad — админы олгосон «Дурсамж» эрх (сайтын «Дурсамж» хэсэгт пост бичнэ)
-export type Actor = { userId: string; role: Role; name: string; ahmad: boolean; via: "session" | "device" };
+// superAdmin — серверийн тохиргоогоор тогтоосон супер админ (role нь admin); ahmad — админы олгосон «Дурсамж» эрх (сайтын
+// «Дурсамж» хэсэгт пост бичнэ)
+type Access = { role: Role; superAdmin: boolean; name: string; ahmad: boolean };
+export type Actor = Access & { userId: string; via: "session" | "device" };
 
 type ClerkUser = {
   fullName: string | null;
@@ -24,7 +26,7 @@ type ClerkUser = {
 const ROLE_TTL_MS = 60_000;
 const STAFF_TTL_MS = 5 * 60_000;
 const store = globalThis as {
-  __zkhUserRoles?: Map<string, { role: Role; name: string; ahmad: boolean; at: number }>;
+  __zkhUserRoles?: Map<string, Access & { at: number }>;
   __zkhStaff?: { ids: Map<string, Role>; at: number };
 };
 const roles = (store.__zkhUserRoles ??= new Map());
@@ -33,32 +35,43 @@ const nameOf = (user: ClerkUser) => user.fullName ?? user.primaryEmailAddress?.e
 const roleOf = (user: ClerkUser) =>
   resolveRole(user.publicMetadata as { role?: string }, user.primaryEmailAddress?.emailAddress);
 
-/** Clerk-ийн хэрэглэгчийн эрх, нэр (кэштэй). Clerk хариу өгөхгүй бол өмнөх утгаа, байхгүй бол эрхгүй. */
-export async function userRole(userId: string): Promise<{ role: Role; name: string; ahmad: boolean }> {
+/** Clerk-ийн хэрэглэгчийн эрх, нэр */
+export const accessOf = (user: ClerkUser): Access => ({
+  role: roleOf(user),
+  superAdmin: isSuperAdmin(user.primaryEmailAddress?.emailAddress),
+  name: nameOf(user),
+  ahmad: hasAhmadFlag(user.publicMetadata),
+});
+
+/** Хэрэглэгчийн эрх, нэр (кэштэй). Clerk хариу өгөхгүй бол өмнөх утгаа, байхгүй бол эрхгүй. */
+export async function userRole(userId: string): Promise<Access> {
   const hit = roles.get(userId);
   if (hit && Date.now() - hit.at < ROLE_TTL_MS) return hit;
   try {
     const user = await (await clerkClient()).users.getUser(userId);
-    const value = { role: roleOf(user), name: nameOf(user), ahmad: hasAhmadFlag(user.publicMetadata), at: Date.now() };
+    const value = { ...accessOf(user), at: Date.now() };
     roles.set(userId, value);
     return value;
   } catch {
-    return hit ?? { role: null, name: "", ahmad: false };
+    return hit ?? { role: null, superAdmin: false, name: "", ahmad: false };
   }
 }
 
+/** Зөвхөн сайтад нэвтэрсэн хүн — утсан дээрх аппаар хийдэггүй үйлдэлд (хэрэглэгч, эрх, баярын дуу г.м) */
+export async function getSessionActor(): Promise<Actor | null> {
+  const user = await currentUser();
+  return user && { ...accessOf(user), userId: user.id, via: "session" };
+}
+
 export async function getActor(): Promise<Actor | null> {
-  const { userId } = await auth();
-  if (userId) {
-    const user = await currentUser();
-    if (user) return { userId, role: roleOf(user), name: nameOf(user), ahmad: hasAhmadFlag(user.publicMetadata), via: "session" };
-  }
+  const session = await getSessionActor();
+  if (session) return session;
   const device = await getApprovedDevice();
   if (!device) return null;
-  const { role, name, ahmad } = await userRole(device.userId);
+  const { role, superAdmin, name, ahmad } = await userRole(device.userId);
   // Апп-д хүний нөөцийн бүртгэлийн нэр (цолтой) — Clerk-д нэр бичээгүй бол и-мэйл гарахаас сэргийлнэ
   const person = await Personnel.findOne({ userId: device.userId }).select("rank name").lean<{ rank: string; name: string }>();
-  return { userId: device.userId, role, name: person ? personnelLabel(person) : name, ahmad, via: "device" };
+  return { userId: device.userId, role, superAdmin, name: person ? personnelLabel(person) : name, ahmad, via: "device" };
 }
 
 /** Хэн бэ гэдгийг л (эрхгүйгээр, Clerk API дуудахгүй) — файлын хэсэг илгээх г.м */

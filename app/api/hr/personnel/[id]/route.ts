@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import ChatDeletion from "@/lib/models/ChatDeletion";
 import ChatMessage from "@/lib/models/ChatMessage";
 import DayRecord from "@/lib/models/DayRecord";
 import Personnel from "@/lib/models/Personnel";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getSessionActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { revokeDevices } from "@/lib/device-decision";
 import { isHrRole } from "@/lib/roles";
-import { parsePersonnel } from "@/lib/hr";
+import { parsePersonnel, personnelLabel } from "@/lib/hr";
+import { personnelChanges } from "@/lib/personnel-changes";
 import { deleteFile } from "@/lib/storage";
 import { pendingPersonnelInvitations, revokeInvitation } from "@/lib/invitation-list";
 import { ensureGroups } from "@/lib/personnel-groups";
@@ -30,7 +31,8 @@ type Params = { params: Promise<{ id: string }> };
  * (rememberConversations — өмнө бичилцсэн хүмүүс чатаа үргэлжлүүлнэ).
  */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   const { id } = await params;
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
 
@@ -42,6 +44,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const parsed = parsePersonnel(body, { partial: true, keepRank: person.rank, phoneOptional: !person.phone, hr: true });
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
+  const before = person.toObject();
   const oldPhoto = body?.photo === null ? person.photo : "";
   person.set({
     ...parsed.value,
@@ -53,6 +56,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     ...(body?.photo === null ? { photo: "" } : {}),
   });
   await person.save();
+  const changes = personnelChanges(before, person.toObject());
+  if (changes.length) await logActivity(me, "personnel.edit", personnelLabel(person), ...changes);
   if (parsed.value.group) await ensureGroups([parsed.value.group]);
   if (person.userId && (body?.hidePhone === true || parsed.value.group)) await rememberConversations([person.userId]);
   if (oldPhoto) await deleteFile(oldPhoto).catch(() => {});
@@ -66,7 +71,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  * Сайтын бүртгэл (Clerk) нь үлдэнэ — түүнийг админ «Хэрэглэгчид» хэсгээс устгана.
  */
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   const { id } = await params;
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
 
@@ -80,8 +86,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     { $pull: { guard: person._id, watch: person._id, reminded: person._id, attendance: { personnel: person._id } } }
   );
   if (userId) {
-    const decidedBy = (await auth()).userId ?? "";
-    await revokeDevices({ userId, status: { $in: ["approved", "pending"] } }, { decidedBy, decidedAt: new Date() });
+    await revokeDevices({ userId, status: { $in: ["approved", "pending"] } }, { decidedBy: me.userId, decidedAt: new Date() });
     await ChatMessage.deleteMany({ recipient: userId });
     await ChatDeletion.deleteMany({ recipient: userId });
     await ChatPermit.deleteMany({ $or: [{ a: userId }, { b: userId }] });
@@ -97,6 +102,8 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
 
   await person.deleteOne();
+  const linked = userId && "Аппад холбогдсон байсан";
+  await logActivity(me, "personnel.delete", personnelLabel(person), person.position, person.group && `Бүлэг: ${person.group}`, linked);
   if (person.photo) await deleteFile(person.photo).catch(() => {});
   return NextResponse.json({ ok: true });
 }

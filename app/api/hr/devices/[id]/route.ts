@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getSessionActor } from "@/lib/actor";
 import { decideDevice } from "@/lib/device-decision";
 import { isHrRole } from "@/lib/roles";
 
@@ -12,7 +11,8 @@ import { isHrRole } from "@/lib/roles";
  * Логик нь lib/device-decision.ts-д (утсан дээрх апп мөн ашиглана).
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   const { id } = await params;
   const body = await req.json().catch(() => null);
   const action = body?.action;
@@ -20,10 +20,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Буруу үйлдэл" }, { status: 400 });
   }
 
-  const result = await decideDevice(
-    id,
-    { action, personnelId: body?.personnelId, signOut: body?.signOut === true },
-    (await auth()).userId ?? ""
-  );
+  const result = await decideDevice(id, { action, personnelId: body?.personnelId, signOut: body?.signOut === true }, me);
   return result.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: result.error }, { status: result.status });
 }

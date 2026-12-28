@@ -38,26 +38,29 @@ export function isHrRole(role: Role) {
   return role === "admin" || role === "hr";
 }
 
-type ClerkPublicMetadata = { role?: string };
+export const SUPER_ADMIN_LABEL = "Супер админ";
 
 /**
- * Эхний админыг гараар Clerk дээр тохируулах хэрэггүй байхын тулд
- * .env дэх INITIAL_ADMIN_EMAILS жагсаалтад байгаа и-мэйлтэй хэрэглэгчийг
- * publicMetadata.role тохируулаагүй ч гэсэн admin гэж үзнэ.
+ * Супер админ — серверийн .env дэх INITIAL_ADMIN_EMAILS-д бичсэн и-мэйлтэй хүн. Эрх нь «admin» (бүх зүйлийг удирдана),
+ * дээр нь админ эрхийг ганцаараа олгож, хасна, үйлдлийн бүртгэлийг (lib/activity.ts) ганцаараа харна. Серверийн
+ * тохиргоогоор тогтоогддог тул сайтаас хэн ч түүний эрхийг өөрчилж, хааж, устгаж чадахгүй. Зөвхөн server дээр дуудна.
  */
+export function isSuperAdmin(email: string | undefined | null): boolean {
+  const owners = (process.env.INITIAL_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return Boolean(email && owners.includes(email.toLowerCase()));
+}
+
+type ClerkPublicMetadata = { role?: string };
+
+/** Хэрэглэгчийн эрх: супер админ бол үргэлж admin, бусад нь Clerk-ийн publicMetadata.role */
 export function resolveRole(
   publicMetadata: ClerkPublicMetadata | undefined,
   email: string | undefined | null
 ): Role {
+  if (isSuperAdmin(email)) return "admin";
   const role = publicMetadata?.role;
-  if (isRole(role)) return role;
-
-  const initialAdmins = (process.env.INITIAL_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
-  if (email && initialAdmins.includes(email.toLowerCase())) return "admin";
-
-  return null;
+  return isRole(role) ? role : null;
 }

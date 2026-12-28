@@ -7,7 +7,7 @@ import { FestiveIcon } from "@/components/festive/icon";
 import { Input } from "@/components/ui/input";
 import { NO_SONG, type HolidayDates } from "@/lib/festive";
 import { addDays, formatDay, relativeDay } from "@/lib/hr";
-import { SONG_ACCEPT, SONG_MAX_MB, SONG_NAME_MAX, songNameOf, songType } from "@/lib/songs";
+import { SONG_ACCEPT, SONG_MAX_MB, SONG_NAME_MAX, songLabel, songNameOf, songType } from "@/lib/songs";
 import { formatFileSize } from "@/lib/training";
 import { uploadFile } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
@@ -21,8 +21,6 @@ const LISTEN_VOLUME = 0.6;
 const select =
   "h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-50";
 const smallButton = "rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50";
-
-const songName = (s: Pick<SongItem, "title" | "artist">) => (s.artist ? `${s.artist} — ${s.title}` : s.title);
 
 async function send(url: string, method: string, body?: unknown): Promise<string | null> {
   const res = await fetch(url, {
@@ -283,7 +281,7 @@ function SongRow({
       ) : (
         <>
           <div className="min-w-0 flex-1">
-            <p className="break-words font-semibold text-foreground">{songName(song)}</p>
+            <p className="break-words font-semibold text-foreground">{songLabel(song)}</p>
             <p className="text-xs text-muted-foreground">
               {[song.builtIn ? "Анхнаасаа байсан дуу" : formatFileSize(song.size), usedFor.length ? usedFor.map((h) => h.name).join(", ") : "Баярт тавиагүй"]
                 .filter(Boolean)
@@ -368,7 +366,7 @@ function HolidayRow({ holiday, songs, today }: { holiday: HolidayItem; songs: So
         <option value={NO_SONG}>Дуугүй</option>
         {songs.map((s) => (
           <option key={s.id} value={s.id}>
-            {songName(s)}
+            {songLabel(s)}
           </option>
         ))}
       </select>

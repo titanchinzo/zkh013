@@ -367,6 +367,7 @@ export function snowGameOn(now = Date.now(), settings?: FestiveSettings): Festiv
 
 /** Бүх баяр: id → админ сонгоогүй үед тоглох дуу (байхгүй бол null) */
 export const DEFAULT_SONGS = Object.fromEntries(HOLIDAYS.map((h) => [h.id, h.song ?? null])) as Record<HolidayId, BuiltInSongId | null>;
+export const holidayName = (id: HolidayId) => HOLIDAYS.find((h) => h.id === id)!.name;
 export const isHolidayId = (value: unknown): value is HolidayId => typeof value === "string" && Object.hasOwn(DEFAULT_SONGS, value);
 
 /** day — баярын эхний өдөр, from/to — төрх нь харагдах хугацаа (бүгд "YYYY-MM-DD") */

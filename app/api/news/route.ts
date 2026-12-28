@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import News, { STAFF_ONLY_FIELDS } from "@/lib/models/News";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { notifyReviewers } from "@/lib/news-notify";
 import { isNewsRole } from "@/lib/roles";
 import { createImagePreparer } from "@/lib/image-import";
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
     authorId: actor.userId,
     authorName: actor.name,
   });
+  await logActivity(actor, "news.create", news.title);
   // Хянагчдын утсанд «Хянах мэдээ» мэдэгдэл
   after(() => notifyReviewers(news));
 

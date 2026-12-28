@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Bus from "@/lib/models/Bus";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { newBusToken, toPosition } from "@/lib/bus";
 import { busFields } from "@/lib/bus-fields";
@@ -47,5 +48,6 @@ export async function POST(req: NextRequest) {
   if ((await Bus.countDocuments()) >= 20) return NextResponse.json({ error: "Хэт олон автобус" }, { status: 400 });
   const { token, tokenHash } = newBusToken();
   const bus = await Bus.create({ ...fields, tokenHash, createdBy: actor.userId });
+  await logActivity(actor, "bus.create", bus.name, bus.plate);
   return NextResponse.json({ id: String(bus._id), token });
 }

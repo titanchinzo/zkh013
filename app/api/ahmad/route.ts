@@ -2,7 +2,8 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import AhmadPost from "@/lib/models/AhmadPost";
 import { AHMAD_LIMITS, AHMAD_YEAR_MIN } from "@/lib/ahmad";
-import { ahmadViewer, isAhmadImageUrl, toView, type PostDoc } from "@/lib/ahmad-server";
+import { ahmadViewer, isAhmadImageUrl, postLabel, toView, type PostDoc } from "@/lib/ahmad-server";
+import { logActivity } from "@/lib/activity-server";
 import { newsReviewerIds } from "@/lib/actor";
 import { pushToDevices } from "@/lib/push";
 import { todayUb } from "@/lib/hr";
@@ -64,6 +65,7 @@ export async function POST(req: NextRequest) {
     images: [...new Set(images as string[])],
   });
 
+  await logActivity(viewer.who, "ahmad.create", postLabel(post));
   // Хянагч, админуудын утсанд мэдэгдэнэ (хариуг саатуулахгүй)
   after(async () => {
     const reviewers = await newsReviewerIds(viewer.userId);

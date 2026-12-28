@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { clerkClient } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Personnel from "@/lib/models/Personnel";
-import { getCurrentRole } from "@/lib/auth-role";
+import { logActivity } from "@/lib/activity-server";
 import { revokeDevices as revokeWhere } from "@/lib/device-decision";
+import { manageUser, refuse, roleName } from "@/lib/user-admin";
 
-/** Админ өөрийгөө хааж, устгаж чадахгүй */
+/** Админ өөрийгөө хааж, устгаж чадахгүй; админыг зөвхөн супер админ (lib/user-admin.ts) */
 async function guard(params: Promise<{ id: string }>) {
-  if ((await getCurrentRole()) !== "admin") {
-    return { error: NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 }) };
-  }
-  const { id } = await params;
-  const me = (await auth()).userId;
-  if (id === me) return { error: NextResponse.json({ error: "Өөрийгөө хааж, устгах боломжгүй" }, { status: 400 }) };
-  return { id, me: me ?? "" };
+  const g = await manageUser(params);
+  return !g.error && g.target.id === g.me.userId ? refuse("Өөрийгөө хааж, устгах боломжгүй", 400) : g;
 }
 
 /** Тэр хүний утсан дээрх аппыг хаана — хаагдсан, устгагдсан хүнд зарлан мэдээлэл очихгүй */
@@ -31,11 +27,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const client = await clerkClient();
   if (action === "ban") {
-    await client.users.banUser(g.id);
-    await revokeDevices(g.id, g.me);
+    await client.users.banUser(g.target.id);
+    await revokeDevices(g.target.id, g.me.userId);
   } else {
-    await client.users.unbanUser(g.id);
+    await client.users.unbanUser(g.target.id);
   }
+  await logActivity(g.me, action === "ban" ? "users.ban" : "users.unban", g.target.label, `Эрх: ${roleName(g.target.role)}`);
   return NextResponse.json({ ok: true });
 }
 
@@ -44,8 +41,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const g = await guard(params);
   if (g.error) return g.error;
   const client = await clerkClient();
-  await client.users.deleteUser(g.id);
-  await revokeDevices(g.id, g.me);
-  await Personnel.updateMany({ userId: g.id }, { $unset: { userId: 1 } });
+  await client.users.deleteUser(g.target.id);
+  await revokeDevices(g.target.id, g.me.userId);
+  await Personnel.updateMany({ userId: g.target.id }, { $unset: { userId: 1 } });
+  await logActivity(g.me, "users.delete", g.target.label, `Эрх: ${roleName(g.target.role)}`);
   return NextResponse.json({ ok: true });
 }

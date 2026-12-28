@@ -4,8 +4,9 @@ import Alert from "@/lib/models/Alert";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
-import { DEFAULT_ALERT_LEVEL, alertLevel, parseAlert, personnelLabel } from "@/lib/hr";
+import { ALERT_LEVEL_LABEL, DEFAULT_ALERT_LEVEL, alertLevel, formatDateTime, parseAlert, personnelLabel } from "@/lib/hr";
 import { alarmOffUsers, announceAlert, notExpired } from "@/lib/alerts";
 import { phoneKind } from "@/lib/bypass";
 
@@ -107,6 +108,11 @@ export async function POST(req: NextRequest) {
   await connectToDatabase();
   // Утаснаас илгээсэн бол хүний нөөцийн бүртгэлийн нэр (цолтой), сайтаас бол Clerk-ийн нэр
   const alert = await Alert.create({ level: DEFAULT_ALERT_LEVEL, ...parsed.value, createdBy: actor.userId, createdByName: actor.name });
-  const result = await announceAlert(alert._id);
+  // Бүртгэл нь дохиог саатуулахгүй
+  const later = alert.startsAt.getTime() > Date.now() && `Товлосон: ${formatDateTime(alert.startsAt)}`;
+  const [result] = await Promise.all([
+    announceAlert(alert._id),
+    logActivity(actor, "alerts.create", alert.title, `Түвшин: ${ALERT_LEVEL_LABEL[alertLevel(alert.level)]}`, later),
+  ]);
   return NextResponse.json({ id: String(alert._id), ...(result ?? { scheduled: true }) }, { status: 201 });
 }

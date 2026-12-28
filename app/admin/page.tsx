@@ -7,13 +7,16 @@ import Personnel from "@/lib/models/Personnel";
 import Device from "@/lib/models/Device";
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
 import Song from "@/lib/models/Song";
+import { activityToday } from "@/lib/activity-server";
 import { BUILT_IN_SONGS } from "@/lib/festive";
 import { auth } from "@clerk/nextjs/server";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getCurrentAccess } from "@/lib/auth-role";
 import { canManageTraining, handlesMessages, isHrRole, isNewsRole } from "@/lib/roles";
 import { todayUb } from "@/lib/hr";
 
 const DESCRIPTIONS = {
+  super:
+    "Та супер админ: бүх контент, хэрэглэгчийн эрхийг удирдаж, админ эрхийг ганцаараа олгож, хасна. Бусад ажилтан юу хийснийг «Үйлдлийн бүртгэл»-ээс харна.",
   admin: "Танд бүх контент болон хэрэглэгчийн эрхийг удирдах эрх бий.",
   moderator: "Танд шинэ мэдээг хянаж, зөвшөөрөх эрх бий.",
   publisher:
@@ -60,21 +63,23 @@ async function hrStats(): Promise<Stat[]> {
 }
 
 export default async function AdminDashboard() {
-  const role = await getCurrentRole();
+  const { role, superAdmin } = await getCurrentAccess();
   await connectToDatabase();
 
   const isAdmin = role === "admin";
   const inbox = handlesMessages(role);
-  const [news, hr, messages, unread, songs, materials] = await Promise.all([
+  const [news, hr, messages, unread, songs, materials, actions] = await Promise.all([
     isNewsRole(role) ? newsStats(role) : Promise.resolve([]),
     isHrRole(role) ? hrStats() : Promise.resolve([]),
     inbox ? ContactMessage.countDocuments({}) : Promise.resolve(null),
     inbox ? ContactMessage.countDocuments({ read: false }) : Promise.resolve(0),
     isAdmin ? Song.countDocuments({}) : Promise.resolve(null),
     canManageTraining(role) ? TrainingMaterial.countDocuments({}) : Promise.resolve(null),
+    superAdmin ? activityToday() : Promise.resolve(null),
   ]);
 
   const stats: Stat[] = [
+    ...(actions !== null ? [{ label: "Өнөөдөр хийсэн үйлдэл", value: actions, href: "/admin/activity" }] : []),
     ...news,
     ...(messages !== null
       ? [{ label: unread ? `Ирсэн зурвас · ${unread} уншаагүй` : "Ирсэн зурвас", value: messages, href: "/admin/messages" }]
@@ -88,7 +93,7 @@ export default async function AdminDashboard() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Хянах самбар</h1>
-        <p className="text-muted-foreground text-sm mt-1">{role ? DESCRIPTIONS[role] : ""}</p>
+        <p className="text-muted-foreground text-sm mt-1">{superAdmin ? DESCRIPTIONS.super : role ? DESCRIPTIONS[role] : ""}</p>
       </div>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

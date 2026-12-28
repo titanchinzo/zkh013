@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
-import { getCurrentRole } from "@/lib/auth-role";
-import { ROLE_LABELS, canManageTraining, canReview, handlesMessages, isHrRole, isNewsRole } from "@/lib/roles";
+import { getCurrentAccess } from "@/lib/auth-role";
+import { ROLE_LABELS, SUPER_ADMIN_LABEL, canManageTraining, canReview, handlesMessages, isHrRole, isNewsRole } from "@/lib/roles";
 import { FestiveGarland } from "@/components/festive/decor";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const role = await getCurrentRole();
+  const { role, superAdmin } = await getCurrentAccess();
 
   if (!role) {
     redirect("/");
@@ -46,6 +46,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           { href: "/admin/users", label: "Хэрэглэгч, эрх" },
         ]
       : []),
+    // Хэн, хэзээ, юу хийсэн — зөвхөн супер админ
+    ...(superAdmin ? [{ href: "/admin/activity", label: "Үйлдлийн бүртгэл" }] : []),
   ];
 
   return (
@@ -71,7 +73,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </nav>
         <div className="p-4 border-t border-border flex items-center justify-between">
           <span className="text-xs text-muted-foreground uppercase tracking-wide">
-            {ROLE_LABELS[role]}
+            {superAdmin ? SUPER_ADMIN_LABEL : ROLE_LABELS[role]}
           </span>
           <UserButton />
         </div>

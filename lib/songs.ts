@@ -20,6 +20,9 @@ export function songType(b: Uint8Array): "audio/mpeg" | "audio/mp4" | null {
 export const cleanSongName = (value: unknown) =>
   typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, SONG_NAME_MAX).trim() : "";
 
+/** «Хурд — Шинэ жил»; дуучныг нь бичээгүй бол зөвхөн нэр */
+export const songLabel = (song: { title: string; artist?: string }) => (song.artist ? `${song.artist} — ${song.title}` : song.title);
+
 /** Файлын нэрнээс: «Hurd - Shine Jil (Official Music Video).mp3» → Hurd, Shine Jil */
 export function songNameOf(fileName: string): { artist: string; title: string } {
   const name = fileName

@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Bus from "@/lib/models/Bus";
 import BusRoute from "@/lib/models/BusRoute";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { toRouteView } from "@/lib/bus";
 import { routeFields } from "@/lib/bus-route-fields";
@@ -29,5 +30,6 @@ export async function POST(req: NextRequest) {
   if ((await BusRoute.countDocuments()) >= ROUTE_LIMITS.routes) return NextResponse.json({ error: "Хэт олон чиглэл" }, { status: 400 });
   if (fields.bus && !(await Bus.exists({ _id: fields.bus }))) return NextResponse.json({ error: "Автобус олдсонгүй" }, { status: 400 });
   const route = await BusRoute.create({ ...fields, createdBy: actor.userId });
+  await logActivity(actor, "bus.route-create", route.name, `${route.stops.length} буудал`);
   return NextResponse.json({ id: String(route._id) });
 }

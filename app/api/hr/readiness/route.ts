@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { bypassState, parseBypassNumbers, phoneKind } from "@/lib/bypass";
 import { comparePersonnel, personnelLabel } from "@/lib/hr";
@@ -79,6 +80,9 @@ export async function PUT(req: NextRequest) {
   if (!actor || !isHrRole(actor.role)) return NextResponse.json(FORBIDDEN, { status: 403 });
   const parsed = parseBypassNumbers((await req.json().catch(() => null))?.numbers);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const before = (await getBypassNumbers()).join(", ");
+  const numbers = parsed.value.join(", ");
   await setBypassNumbers(parsed.value, actor.userId);
+  if (numbers !== before) await logActivity(actor, "readiness.numbers", numbers || "дугааргүй болгосон", before && `Өмнө нь: ${before}`);
   return NextResponse.json({ numbers: parsed.value });
 }

@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import News from "@/lib/models/News";
 import { getActor } from "@/lib/actor";
+import { logActivity, madeBy } from "@/lib/activity-server";
 import { notifyAuthor } from "@/lib/news-notify";
 import { announceNews } from "@/lib/content-notify";
 
@@ -35,6 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   );
 
   if (!news) return NextResponse.json({ error: "Олдсонгүй" }, { status: 404 });
+  const author = { id: news.authorId, name: news.authorName, at: news.createdAt };
+  await logActivity(actor, action === "approve" ? "news.approve" : "news.reject", news.title, madeBy(actor, "бичсэн", author));
   if (news.authorId !== actor.userId) after(() => notifyAuthor(news, action === "approve"));
   if (action === "approve") {
     after(async () => {

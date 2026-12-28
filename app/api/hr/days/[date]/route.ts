@@ -4,6 +4,8 @@ import { connectToDatabase } from "@/lib/mongodb";
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
 import Personnel from "@/lib/models/Personnel";
 import { getActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
+import { attendanceChanges, rosterChanges } from "@/lib/day-changes";
 import { isHrRole } from "@/lib/roles";
 import {
   ATTENDANCE_STATUSES,
@@ -11,6 +13,7 @@ import {
   WEEK_DAYS,
   addDays,
   formatDay,
+  formatWeek,
   isDateKey,
   relativeDay,
   todayUb,
@@ -63,7 +66,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ dat
  */
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ date: string }> }) {
   // Сайтаас эсвэл утсан дээрх аппаас (зөвшөөрөгдсөн утас) — хүний нөөц, админ
-  if (!isHrRole((await getActor())?.role ?? null)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
+  const actor = await getActor();
+  if (!actor || !isHrRole(actor.role)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   const { date } = await params;
   if (!isDateKey(date)) return NextResponse.json({ error: "Огноо буруу" }, { status: 400 });
   const body = await req.json().catch(() => null);
@@ -96,13 +100,20 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ date
   const people = await Personnel.find({ _id: { $in: ids } }).select("userId").lean<{ _id: unknown; userId?: string }[]>();
   if (people.length !== ids.length) return NextResponse.json({ error: "Алба хаагч олдсонгүй" }, { status: 400 });
 
-  const previous = await DayRecord.find({ date: { $in: [...duty.keys()] } }).select("date guard watch").lean<DayDoc[]>();
+  const previous = await DayRecord.find({ date: { $in: [date, ...duty.keys()] } }).select("date guard watch attendance").lean<DayDoc[]>();
   const before = new Map(previous.map((r) => [r.date, dutyIds(r)]));
   await Promise.all([
     ...(attendance ? [DayRecord.updateOne({ date }, { $set: { attendance } }, { upsert: true, runValidators: true })] : []),
     // Хуучин «хоногийн манаа» (watch) жагсаалтыг guard руу нийлүүлж хоосолно
     ...[...duty].map(([day, list]) => DayRecord.updateOne({ date: day }, { $set: { guard: list, watch: [] } }, { upsert: true })),
   ]);
+
+  const [marks, roster] = await Promise.all([
+    attendance && attendanceChanges(previous.find((r) => r.date === date)?.attendance ?? [], attendance),
+    rosterChanges(before, duty),
+  ]);
+  if (marks) await logActivity(actor, "duty.attendance", formatDay(date), marks);
+  if (roster) await logActivity(actor, "duty.roster", formatWeek(start), roster);
 
   // Өнөөдрөөс хойших өдөрт шинээр томилогдсон хүмүүст нэг мэдэгдлээр хэлнэ (хариуг хүлээлгэхгүй)
   const today = todayUb();

@@ -6,6 +6,8 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { kindFilter } from "@/lib/device";
+import { logActivity, nameOfUser, type Who } from "@/lib/activity-server";
+import { personnelLabel } from "@/lib/hr";
 import { dropDesktopDevices } from "@/lib/desktop-events";
 import { settleChat } from "@/lib/chat-delivery";
 
@@ -33,6 +35,9 @@ export type DeviceDecision = {
 
 export type DecisionResult = { ok: true } | { ok: false; status: number; error: string };
 
+// Үйлдлийн бүртгэлд
+const LOGGED = { approve: "devices.approve", reject: "devices.reject", revoke: "devices.revoke" } as const;
+
 const fail = (status: number, error: string): DecisionResult => ({ ok: false, status, error });
 
 /**
@@ -41,9 +46,9 @@ const fail = (status: number, error: string): DecisionResult => ({ ok: false, st
  *   нэг компьютертэй: тэр хүний өмнөх зөвшөөрөгдсөн ижил төрлийн төхөөрөмж хүчингүй болно.
  * - reject: хүсэлтийг татгалзана.
  * - revoke: гээсэн/солисон утас. signOut: true бол тэр хүнийг бүх төхөөрөмжөөс сайтаас гаргана.
- * decidedBy — шийдсэн хүний Clerk userId.
+ * me — шийдэж буй хүн.
  */
-export async function decideDevice(id: string, decision: DeviceDecision, decidedBy: string): Promise<DecisionResult> {
+export async function decideDevice(id: string, decision: DeviceDecision, me: Who): Promise<DecisionResult> {
   if (!isValidObjectId(id)) return fail(404, "Олдсонгүй");
   const { action } = decision;
 
@@ -53,7 +58,7 @@ export async function decideDevice(id: string, decision: DeviceDecision, decided
   const allowed = action === "revoke" ? device.status === "approved" : device.status === "pending";
   if (!allowed) return fail(409, "Энэ хүсэлтийг аль хэдийн шийдсэн байна");
 
-  const stamp = { decidedBy, decidedAt: new Date() };
+  const stamp = { decidedBy: me.userId, decidedAt: new Date() };
 
   if (action === "approve") {
     const personnelId = decision.personnelId;
@@ -92,6 +97,15 @@ export async function decideDevice(id: string, decision: DeviceDecision, decided
     device.push = undefined;
   }
   await device.save();
+  const linked = await Personnel.exists({ userId: device.userId });
+  await logActivity(
+    me,
+    LOGGED[action],
+    linked ? await nameOfUser(device.userId) : personnelLabel(device),
+    device.kind === "computer" ? "Компьютер" : "Утас",
+    device.label,
+    action === "revoke" && decision.signOut === true && "Сайтаас бүх төхөөрөмж дээрээс нь гаргасан"
+  );
   if (action === "revoke") {
     dropDesktopDevices([String(device._id)]);
     after(() => settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err)));

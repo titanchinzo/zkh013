@@ -5,7 +5,8 @@ import ChatFile from "@/lib/models/ChatFile";
 import ChatMessage from "@/lib/models/ChatMessage";
 import Personnel from "@/lib/models/Personnel";
 import PersonnelGroup from "@/lib/models/PersonnelGroup";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getSessionActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { PERSONNEL_LIMITS } from "@/lib/hr";
 import { ensureGroups } from "@/lib/personnel-groups";
@@ -16,7 +17,8 @@ const cleanName = (value: unknown) => (typeof value === "string" ? value.trim().
 
 /** Бүлгүүдийн дараалал. body: { order: string[] } — жагсаалтад байгаа бүлгүүд энэ дарааллаар */
 export async function PUT(req: NextRequest) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json(FORBIDDEN, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json(FORBIDDEN, { status: 403 });
   const body = await req.json().catch(() => null);
   const order = Array.isArray(body?.order) ? [...new Set(body.order.map(cleanName).filter(Boolean))] : [];
   if (!order.length || order.length > 500 || order.some((n) => (n as string).length > PERSONNEL_LIMITS.group)) {
@@ -26,6 +28,7 @@ export async function PUT(req: NextRequest) {
   await PersonnelGroup.bulkWrite(
     order.map((name, i) => ({ updateOne: { filter: { name }, update: { $set: { order: i + 1 } }, upsert: true } }))
   );
+  await logActivity(me, "personnel.order", "");
   return NextResponse.json({ ok: true });
 }
 
@@ -38,7 +41,8 @@ export async function PUT(req: NextRequest) {
  * (дараа нь бүлэгт нэмэгдсэн хүн анхнаасаа дохио авна).
  */
 export async function PATCH(req: NextRequest) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json(FORBIDDEN, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json(FORBIDDEN, { status: 403 });
   const body = await req.json().catch(() => null);
   if (typeof body?.seesAll === "boolean") {
     const name = cleanName(body?.name);
@@ -46,6 +50,7 @@ export async function PATCH(req: NextRequest) {
     await connectToDatabase();
     await ensureGroups([name]);
     await PersonnelGroup.updateOne({ name }, { $set: { seesAll: body.seesAll } });
+    await logActivity(me, "personnel.group", name, `«Бүх утас харна»-г ${body.seesAll ? "асаасан" : "унтраасан"}`);
     return NextResponse.json({ ok: true });
   }
   if (typeof body?.hidesPhones === "boolean") {
@@ -58,6 +63,7 @@ export async function PATCH(req: NextRequest) {
       const members = await Personnel.find({ group: name, userId: { $type: "string" } }).select("userId").lean<{ userId: string }[]>();
       if (members.length) await rememberConversations(members.map((m) => m.userId));
     }
+    await logActivity(me, "personnel.group", name, `«Дугаар нууц»-ыг ${body.hidesPhones ? "асаасан" : "унтраасан"}`);
     return NextResponse.json({ ok: true });
   }
   if (typeof body?.alarm === "boolean") {
@@ -65,6 +71,7 @@ export async function PATCH(req: NextRequest) {
     if (!name) return NextResponse.json({ error: "Бүлгийн нэрийг бичнэ үү" }, { status: 400 });
     await connectToDatabase();
     const { matchedCount } = await Personnel.updateMany({ group: name, active: true }, { $set: { noAlarm: !body.alarm } });
+    await logActivity(me, "personnel.group", name, body.alarm ? "Улаан дохио илгээдэг болгосон" : "Улаан дохио илгээхгүй болгосон", `${matchedCount} хүн`);
     return NextResponse.json({ ok: true, people: matchedCount });
   }
   const from = cleanName(body?.from);
@@ -91,5 +98,6 @@ export async function PATCH(req: NextRequest) {
     // Нэр солиход бүлгийн id хэвээр тул бүлгийн чат, түүний түүх хадгалагдана
     await PersonnelGroup.updateOne({ name: from }, { $set: { name: to } }, { upsert: true });
   }
+  await logActivity(me, "personnel.group", `${from} → ${to}`, target ? "Байсан бүлэгт нийлүүлсэн" : "Нэрийг нь сольсон", `${modifiedCount} хүн`);
   return NextResponse.json({ ok: true, moved: modifiedCount });
 }

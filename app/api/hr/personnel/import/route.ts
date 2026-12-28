@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Personnel from "@/lib/models/Personnel";
-import { getCurrentRole } from "@/lib/auth-role";
+import { getSessionActor } from "@/lib/actor";
+import { logActivity } from "@/lib/activity-server";
 import { isHrRole } from "@/lib/roles";
 import { ensureGroups } from "@/lib/personnel-groups";
 import { IMPORT_LIMITS, parseRoster, planImport, type ExistingPerson } from "@/lib/personnel-import";
@@ -12,7 +13,8 @@ import { IMPORT_LIMITS, parseRoster, planImport, type ExistingPerson } from "@/l
  * утасны дугаар эсвэл нэрээр нь танигдаж шинэчлэгдэнэ — давхардахгүй. Нэрийг нь хэвээр үлдээнэ.
  */
 export async function POST(req: NextRequest) {
-  if (!isHrRole(await getCurrentRole())) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
+  const me = await getSessionActor();
+  if (!me || !isHrRole(me.role)) return NextResponse.json({ error: "Зөвшөөрөлгүй" }, { status: 403 });
   const body = await req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text : "";
   if (!text.trim()) return NextResponse.json({ error: "Жагсаалтаа оруулна уу" }, { status: 400 });
@@ -79,6 +81,9 @@ export async function POST(req: NextRequest) {
       );
     }
     committed = true;
+    if (creates.length || updates.length) {
+      await logActivity(me, "personnel.import", `шинэ ${creates.length}, шинэчилсэн ${updates.length}`, groups.length > 0 && `Бүлэг: ${groups.length}`);
+    }
   }
 
   const count = (action: string) => planned.filter((r) => r.action === action).length;

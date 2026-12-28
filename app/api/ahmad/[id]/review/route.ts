@@ -2,7 +2,8 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import AhmadPost from "@/lib/models/AhmadPost";
-import { ahmadViewer, toView, type PostDoc } from "@/lib/ahmad-server";
+import { ahmadViewer, postLabel, toView, type PostDoc } from "@/lib/ahmad-server";
+import { logActivity, madeBy } from "@/lib/activity-server";
 import { warmMgl } from "@/lib/mgl/convert";
 import { announceMemory } from "@/lib/content-notify";
 
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   post.reviewedAt = new Date();
   if (action === "approve" && !post.publishedAt) post.publishedAt = new Date();
   await post.save();
+  const author = { id: post.author, name: post.authorName, at: post.createdAt };
+  await logActivity(viewer.who, action === "approve" ? "ahmad.approve" : "ahmad.reject", postLabel(post), madeBy(viewer.who, "бичсэн", author));
 
   // Монгол бичгийн хувилбарыг урьдчилан бэлдэнэ
   if (action === "approve") warmMgl([post.text, post.authorName].filter(Boolean));
