@@ -98,7 +98,8 @@ const ANIMALS = [
 const animalOf = (year: number) => ANIMALS[(year - 4) % 12];
 /** Билгийн тооллын жил: 2027 — «улаагчин хонин» жил */
 export const lunarYearName = (year: number) => `${COLORS[year % 10]} ${animalOf(year)[0]}`;
-export const lunarYearEmoji = (year: number) => animalOf(year)[1];
+/** Он өгөхгүй бол энэ жилийн амьтан */
+export const lunarYearEmoji = (year = ubYear(Date.now())) => animalOf(year)[1];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Нэр ба гарчиг: «Баяр наадам хүртэл 9 хоног», «Маргааш Баяр наадам», баярын өдөр мэндчилгээ */

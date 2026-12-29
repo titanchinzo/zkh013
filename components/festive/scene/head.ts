@@ -322,9 +322,16 @@ export function braids(c: Ctx, hd: Head, look: Look, far: boolean) {
 
 function hair(c: Ctx, hd: Head, look: Look, b: Body) {
   const h = look.hair;
-  if (!h) return;
-  const { size } = hd;
   const covered = look.hat !== undefined;
+  if (!h) {
+    if (covered) return;
+    // Хуссан толгой (лам): зулай нь дугуй, үсний ором нь бүдэг
+    shell(c, hd, SHORT, 0.004, 0.035);
+    c.fillStyle = shade(c, hd, tone(look.skin, -0.06), 0.1, -0.16);
+    c.fill();
+    return;
+  }
+  const { size } = hd;
   if (h.kind === "bun" && !covered) {
     c.fillStyle = shade(c, hd, h.color);
     dot(c, ...hd.p(Math.PI, 0.88, 0.02), size * 0.2, size * 0.19);

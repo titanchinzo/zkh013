@@ -4,6 +4,7 @@ import { FestiveIcon } from "@/components/festive/icon";
 import { FestivePill } from "@/components/festive/pill";
 import { FestiveScene } from "@/components/festive/scene";
 import type { SceneProps } from "@/components/festive/scene/canvas";
+import { StoryScene } from "@/components/festive/story-scene";
 import { Sources } from "@/components/history-parts";
 import { Reveal } from "@/components/reveal";
 import type { Festive } from "@/lib/festive";
@@ -45,8 +46,8 @@ const PLACES = {
 };
 
 /**
- * Дээр нь хөдөлгөөнт зураг (бүлгүүдийг уншиж дуустал дэлгэцийн дээд хэсэгт үлдэнэ), доор нь он дараалсан бүлгүүд, бусад баярын
- * түүх, эх сурвалж. onOpen — аппад өөр баярын түүх рүү шилжих; үгүй бол холбоос
+ * Дээр нь хөдөлгөөнт зураг (бүлгүүдийг уншиж дуустал дэлгэцийн дээд хэсэгт үлдэж, уншиж байгаа бүлгийн үйл явдлыг үзүүлнэ),
+ * доор нь он дараалсан бүлгүүд, бусад баярын түүх, эх сурвалж. onOpen — аппад өөр баярын түүх рүү шилжих; үгүй бол холбоос
  */
 export function HolidayStory({ id, place, onOpen }: { id: HistoryId; place: keyof typeof PLACES; onOpen?: (id: HistoryId) => void }) {
   const { title, date, lead, chapters, sources } = HOLIDAY_HISTORY[id];
@@ -54,24 +55,24 @@ export function HolidayStory({ id, place, onOpen }: { id: HistoryId; place: keyo
   return (
     <article data-bayar="story">
       <div>
-        <FestiveScene
+        <StoryScene
           key={id}
-          id={id}
-          kind="card"
+          scenes={[id, ...chapters.map(({ scene }) => scene)]}
+          marks={chapters.map(({ when }) => when)}
           // Хажуугаар нь барьсан утсанд бичигт зай үлдээнэ
           className={cn("sticky z-10 bg-[#16305e] shadow-xl shadow-black/50 [@media(max-height:30rem)]:static", picture)}
         />
-        <header className={cn("mt-6", body)}>
+        <header data-part className={cn("mt-6", body)}>
           <p className="text-sm font-bold text-gold">{date}</p>
           <h1 className="mt-1 text-balance text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">{title}</h1>
           <p className="mt-3 text-base leading-relaxed text-foreground/90 md:text-lg">{lead}</p>
         </header>
 
         <div className={cn("mt-8", body)}>
-          <ol className="ml-1.5 space-y-7 border-l-2 border-gold/35 pl-6">
+          <ol className="ml-1.5 border-l-2 border-gold/35 pl-6">
             {chapters.map((chapter) => (
-              <li key={chapter.title} className="relative">
-                <span aria-hidden className="absolute -left-6 top-1 size-3.5 -translate-x-[calc(50%+1px)] rounded-full border-2 border-gold bg-background" />
+              <li key={chapter.title} data-part className="group/part relative pb-7 last:pb-0">
+                <span aria-hidden className="absolute -left-6 top-1 size-3.5 -translate-x-[calc(50%+1px)] rounded-full border-2 border-gold bg-background transition-[background-color,box-shadow] duration-500 group-data-now/part:bg-gold group-data-now/part:shadow-[0_0_0_5px] group-data-now/part:shadow-gold/25" />
                 <Reveal>
                   <p className="text-sm font-bold tabular-nums text-gold">{chapter.when}</p>
                   <h2 className="mt-0.5 text-lg font-bold text-foreground md:text-xl">{chapter.title}</h2>
@@ -90,7 +91,8 @@ export function HolidayStory({ id, place, onOpen }: { id: HistoryId; place: keyo
             const row = "flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left font-semibold text-foreground transition-colors hover:border-gold/60";
             const content = (
               <>
-                <FestiveIcon festive={{ id: other, year: 0 }} />
+                {/* Далбаа эможиноос өргөн — нэрс нь нэг шугамаас эхэлнэ */}
+                <span className="flex w-10 shrink-0 justify-center"><FestiveIcon festive={{ id: other }} /></span>
                 <span className="flex-1">{HOLIDAY_HISTORY[other].title}</span>
                 <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
               </>
@@ -108,7 +110,7 @@ export function HolidayStory({ id, place, onOpen }: { id: HistoryId; place: keyo
         </nav>
 
         <Sources sources={sources} label="Эх сурвалж" />
-        <p className="mt-3 text-xs text-muted-foreground">Хөдөлгөөнт зураг нь бэлгэдлийнх.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Хөдөлгөөнт зургууд нь бэлгэдлийнх.</p>
       </div>
     </article>
   );

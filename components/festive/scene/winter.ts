@@ -269,7 +269,7 @@ export const tusgaarTogtnol: Scene = {
 
 let gold: HTMLCanvasElement | null = null;
 /** Соёмбо: төрийн далбааны хэлбэр, алтан өнгөөр (улаан хэсгүүд нь нүх) */
-function soyombo() {
+export function soyombo() {
   if (gold) return gold;
   gold = document.createElement("canvas");
   gold.width = 240;
@@ -383,6 +383,52 @@ export const undsenHuuli: Scene = {
 // ================= Улс тунхагласны баяр — Төрийн ордон, хүндэт харуул, мандаж буй далбаа, тагтаа =================
 
 const POLE = 88;
+/** Төрийн ордон: баганат урт байшин, шилэн хаалт, голдоо Чингис хааны хөшөө. (0, 0) — голынх нь доорх газар, өргөн нь 232.
+ *  now — 2006 оноос хойшх шилэн хаалт, хөшөөтэй нь; түүнээс өмнө — урдаа Сүхбаатар, Чойбалсангийн бунхантай */
+export function palace(c: Ctx, now = true) {
+  c.save();
+  c.translate(0, -92);
+  c.fillStyle = "#c9d3e4";
+  c.fillRect(-112, 50, 224, 42);
+  c.fillStyle = "#eef2f9";
+  c.fillRect(-112, 46, 224, 6);
+  c.fillStyle = "#9db4d6";
+  c.fillRect(-106, 55, 212, 30);
+  c.fillStyle = "#f7f9fd";
+  for (let x = -108; x <= 104; x += 10.6) c.fillRect(x, 52, 3.6, 36);
+  c.fillStyle = "#dfe6f2";
+  c.fillRect(-116, 86, 232, 6);
+  if (now) {
+    c.fillStyle = "#7fb0e0";
+    shape(c, "M-34 47 L-28 38 L28 38 L34 47 Z");
+    c.fillStyle = "#b9d6f2";
+    c.fillRect(-30, 47, 60, 39);
+    c.fillStyle = "#e9edf5";
+    for (const x of [-30, -16, 12, 26]) c.fillRect(x, 45, 4, 41);
+    c.fillStyle = "#6d6157";
+    dot(c, 0, 68, 6, 5);
+    dot(c, 0, 61, 3.4);
+    c.fillRect(-8, 72, 16, 14);
+  } else {
+    c.fillStyle = "#dfe6f2";
+    c.fillRect(-38, 40, 76, 48);
+    c.fillStyle = "#9db4d6";
+    c.fillRect(-32, 50, 64, 32);
+    c.fillStyle = "#f7f9fd";
+    for (let x = -34; x <= 32; x += 11) c.fillRect(x, 47, 4, 40);
+    // Урд нь улаан боржин бунхан
+    c.fillStyle = "#8f3b36";
+    c.fillRect(-26, 80, 52, 12);
+    c.fillStyle = "#a94a43";
+    c.fillRect(-20, 72, 40, 9);
+    c.fillStyle = "#7a2f2c";
+    c.fillRect(-14, 68, 28, 5);
+    c.fillStyle = "#3a1a1a";
+    c.fillRect(-4, 82, 8, 10);
+  }
+  c.restore();
+}
+
 export const ulsTunhaglasan: Scene = {
   pose: 7,
   sky: (c, w) => {
@@ -415,27 +461,7 @@ export const ulsTunhaglasan: Scene = {
       w: 232,
       rank: 1,
       still: (c) => {
-        // Төрийн ордон: баганат урт байшин, шилэн хаалт, голдоо Чингис хааны хөшөө
-        c.fillStyle = "#c9d3e4";
-        c.fillRect(-112, 50, 224, 42);
-        c.fillStyle = "#eef2f9";
-        c.fillRect(-112, 46, 224, 6);
-        c.fillStyle = "#9db4d6";
-        c.fillRect(-106, 55, 212, 30);
-        c.fillStyle = "#f7f9fd";
-        for (let x = -108; x <= 104; x += 10.6) c.fillRect(x, 52, 3.6, 36);
-        c.fillStyle = "#dfe6f2";
-        c.fillRect(-116, 86, 232, 6);
-        c.fillStyle = "#7fb0e0";
-        shape(c, "M-34 47 L-28 38 L28 38 L34 47 Z");
-        c.fillStyle = "#b9d6f2";
-        c.fillRect(-30, 47, 60, 39);
-        c.fillStyle = "#e9edf5";
-        for (const x of [-30, -16, 12, 26]) c.fillRect(x, 45, 4, 41);
-        c.fillStyle = "#6d6157";
-        dot(c, 0, 68, 6, 5);
-        dot(c, 0, 61, 3.4);
-        c.fillRect(-8, 72, 16, 14);
+        at(c, 0, 92, 1, () => palace(c));
         pole(c, 0, GROUND + 1, POLE, 1.8);
         c.fillStyle = "#c3ccdb";
         c.fillRect(-9, GROUND - 1, 18, 4);
@@ -509,7 +535,7 @@ export function silk(c: Ctx, x: number, y: number, t: number) {
 }
 
 /** Золгох: дүү хадагтай хоёр гараараа ахмадынхаа тохойн доогуур тулж, ахмад нь дээрээс нь гараа тавина. bow — ахмад хэдий бөхийх */
-const golgoh = (elder: Look, young: Look, bow: number, shift = 0) => (c: Ctx, time: number) => {
+export const golgoh = (elder: Look, young: Look, bow: number, shift = 0) => (c: Ctx, time: number) => {
   const t = loop(time + shift, 7);
   const nod = Math.sin(time * 2.4) * 0.025 * pulse(t, 1.6, 4.8, 0.5);
   const meet = pulse(t, 0.7, 5.6, 1);
@@ -529,7 +555,7 @@ const golgoh = (elder: Look, young: Look, bow: number, shift = 0) => (c: Ctx, ti
   person(c, elder, xb, y, K, mirror(b), SNOW_SHADE);
 };
 
-function feast(c: Ctx) {
+export function feast(c: Ctx) {
   // Улбар шар ширээ, хээ
   c.fillStyle = SNOW_SHADE;
   dot(c, 0, GROUND + 1, 48, 6);
@@ -567,7 +593,7 @@ function feast(c: Ctx) {
 }
 
 /** Ул боов: (0, 0) — ширээний гадаргуу */
-function boov(c: Ctx) {
+export function boov(c: Ctx) {
   for (let i = 0; i < 5; i++) {
     const [y, half] = [-3 - i * 6.6, 20 - i * 2];
     c.fillStyle = "#b36a2c";
@@ -592,7 +618,7 @@ function boov(c: Ctx) {
   }
 }
 
-function buuz(c: Ctx) {
+export function buuz(c: Ctx) {
   c.fillStyle = "#dfe8f5";
   dot(c, 0, -1, 19, 3.8);
   c.fillStyle = "#4a8fd6";

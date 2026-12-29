@@ -19,7 +19,7 @@ const SEEK: Pose = { turn: 0.84, look: 0.1, arms: [[0.1, 0.24, 0.24], [-0.02, 0.
 const HATCH: Beat[] = [[0, SEEK], [0.7, SEEK], [1.05, { ...LEAD, arms: [[0.12, 0.9, 0.1], [-0.08, 0.02, 0.28]] }], [1.3, LEAD], [3, LEAD], [3.8, SEEK], [SIEGE, SEEK]];
 
 /** Найман дугуйт хуягт тээвэрлэгч: (0, 0) — дугуйнуудынх нь дундах газар, урт нь 150; go — явсан зай, s — буудсанаас хойшх секунд */
-function carrier(c: Ctx, t: number, go: number, s: number) {
+export function carrier(c: Ctx, t: number, go: number, s: number) {
   const kick = s > 0 && s < 0.7 ? (1 - s / 0.7) ** 2 : 0;
   c.fillStyle = "rgba(20,30,40,.3)";
   dot(c, -4, 1, 78, 4.6);

@@ -143,7 +143,12 @@ export function glow(c: Ctx, x: number, y: number, r: number, color: string, cle
 export type Box = readonly [left: number, top: number, right: number, bottom: number];
 /** Нэг эргэлтийг хэдэн кадраар */
 const STEPS = 16;
-const cells = new Map<string, HTMLCanvasElement>();
+export type Cells = Map<string, HTMLCanvasElement>;
+let cells: Cells = new Map();
+/** Хадгалсан кадрууд зураг (Painter) бүрд тусдаа: нэг нь хаагдахад нөгөөгийнх нь арилахгүй. Кадр бүрийн эхэнд */
+export const keepIn = (own: Cells) => { cells = own; };
+/** iOS хаагдсан canvas-ийн санах ойг удтал барьдаг тул шууд чөлөөлнө */
+export const release = (canvases: Iterable<HTMLCanvasElement>) => { for (const canvas of canvases) canvas.width = canvas.height = 0; };
 /**
  * Ард нь давхих, гүйх олон дүр: нэг эргэлтийн (turn 0–1) кадруудыг анх хэрэг болоход нь зурж хадгалаад, дараа нь зөвхөн хуулна.
  * Кадр бүрд шинээр зурвал зургийн ачааллын тал нь эндээс гардаг. draw зөвхөн turn-аас хамаарна, id — дүр бүрд өөр;
@@ -157,7 +162,10 @@ export function replay(c: Ctx, id: string, x: number, y: number, k: number, turn
   let cell = cells.get(key);
   if (!cell) {
     // Цонхны хэмжээ өөрчлөгдөх бүрд шинээр зурагдана: хуучнууд нь санах ойд хуримтлагдахгүй
-    if (cells.size >= 300) cells.clear();
+    if (cells.size >= 300) {
+      release(cells.values());
+      cells.clear();
+    }
     cell = document.createElement("canvas");
     [cell.width, cell.height] = [Math.ceil((right - left) * size), Math.ceil((bottom - top) * size)];
     const own = cell.getContext("2d")!;
@@ -172,8 +180,29 @@ export function replay(c: Ctx, id: string, x: number, y: number, k: number, turn
   c.drawImage(cell, Math.round(e + (x + left * k) * a), Math.round(f + (y + top * k) * d));
   c.restore();
 }
-/** Хадгалсан кадруудыг чөлөөлнө (зураг хаагдахад) */
-export const forget = () => cells.clear();
+
+/** Олон хэсэгтэй дүрийг бүхэлд нь тунгалагжуулна (давхцсан хэсгүүд нь нэвт харагдахгүй): тусад нь зураад нэг зураг болгож тавина */
+export function veil(c: Ctx, alpha: number, draw: (c: Ctx) => void) {
+  if (alpha <= 0) return;
+  if (alpha >= 1) {
+    draw(c);
+    return;
+  }
+  let cell = cells.get("veil");
+  if (!cell) cells.set("veil", (cell = document.createElement("canvas")));
+  const { width, height } = c.canvas;
+  if (cell.width !== width || cell.height !== height) [cell.width, cell.height] = [width, height];
+  const own = cell.getContext("2d")!;
+  own.setTransform(1, 0, 0, 1, 0, 0);
+  own.clearRect(0, 0, width, height);
+  own.setTransform(c.getTransform());
+  draw(own);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = alpha;
+  c.drawImage(cell, 0, 0);
+  c.restore();
+}
 
 export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;

@@ -121,7 +121,7 @@ function leg(c: Ctx, f: Frame, coat: Coat, gait: Gait, ride: Ride, index: number
 
 const HORSE: Frame = { size: 1, front: [30, -57], hind: [-25, -60], fore: [16, 20.5, 17], back: [18, 23, 19.5], thick: 3.1, fetlock: 8.6 };
 
-export type HorseLook = Coat & { mane: string; blaze?: boolean; saddle?: string; cloth?: string };
+export type HorseLook = Coat & { mane: string; blaze?: boolean; saddle?: string; cloth?: string; /** Хазаарын өнгө */ rein?: string };
 const horse = (body: string, dark: string, light: string, mane: string, legs = body, extra: Partial<HorseLook> = {}): HorseLook => ({ body, dark, light, mane, legs, hoof: "#3a2c26", saddle: "#b5402f", cloth: "#2f6fc4", ...extra });
 export const HORSES = {
   bay: horse("#96532f", "#5f3019", "#b87a4e", "#2a1c17", "#6d3a22"),
@@ -262,7 +262,7 @@ function neck(c: Ctx, look: HorseLook, run: boolean, wave: number) {
   blob(c, [[19.6, -39.6], [25.6, -39], [30.6, -34.6], [31, -31.4], [26.6, -34], [21.4, -36.4]]);
   c.fill();
   // Хазаар
-  c.strokeStyle = "#a8262f";
+  c.strokeStyle = look.rein ?? "#a8262f";
   c.lineWidth = 1.1;
   c.beginPath();
   c.moveTo(22.4, -37.6);
@@ -272,6 +272,68 @@ function neck(c: Ctx, look: HorseLook, run: boolean, wave: number) {
   c.moveTo(25, -28.6);
   c.lineTo(35.8, -18.4);
   c.stroke();
+}
+
+// ---------- Тэмээ ----------
+
+const CAMEL: Frame = { size: 1.16, front: [33, -66], hind: [-28, -68], fore: [19, 24, 19], back: [20, 26, 22], thick: 3.3, fetlock: 9 };
+/** Хоёр бөхт тэмээ; load — нуруун дээр нь зурах ачаа, хүн ((0, 0) — хоёр бөхийн завсар) */
+export function drawCamel(c: Ctx, gait: Gait, body = "#b98650", load?: () => void) {
+  const coat: Coat = { body, dark: tone(body, -0.34), light: tone(body, 0.2), legs: tone(body, -0.1), hoof: "#4a3424" };
+  const ride = move(gait, 1);
+  for (const i of [0, 2]) leg(c, CAMEL, coat, gait, ride, i);
+  c.save();
+  c.translate(0, ride.dy);
+  const g = fade(c, 0, -118, 0, -44, tone(body, 0.16), body, coat.dark);
+  c.fillStyle = coat.dark;
+  blob(c, [[-41, -80], [-46, -70], [-46, -52], [-43, -46], [-42, -58], [-38, -72]]);
+  c.fill();
+  c.fillStyle = g;
+  blob(c, [[34, -88], [26, -93], [21, -108], [14, -113], [8, -106], [3, -93], [-5, -91], [-11, -99], [-15, -111], [-22, -113], [-28, -103], [-34, -90], [-43, -78], [-42, -62], [-31, -52], [-10, -49], [10, -47], [28, -49], [40, -58], [42, -74]]);
+  c.fill();
+  // Бөхний үс
+  c.fillStyle = coat.dark;
+  blob(c, [[21, -107], [14, -113.4], [8, -106], [12, -103], [17, -103.6]]);
+  c.fill();
+  blob(c, [[-15, -110], [-22, -113.4], [-28, -103], [-23, -103], [-18, -104]]);
+  c.fill();
+  c.restore();
+  for (const i of [1, 3]) leg(c, CAMEL, coat, gait, ride, i);
+  c.save();
+  c.translate(0, ride.dy);
+  c.fillStyle = g;
+  blob(c, [[20, -86], [36, -86], [42, -72], [38, -58], [26, -54], [18, -66]]);
+  c.fill();
+  blob(c, [[-20, -86], [-38, -84], [-44, -72], [-40, -58], [-28, -54], [-20, -66]]);
+  c.fill();
+  // Хүзүү, толгой: урагш гулдайж дээш эргэнэ
+  const nod = Math.sin(gait.phase * TAU * 2) * (gait.kind === "stand" ? 0.4 : 1.4);
+  c.translate(nod, 0);
+  c.fillStyle = coat.dark;
+  blob(c, [[34, -72], [42, -62], [52, -60], [61, -70], [64, -84], [60, -76], [50, -72], [42, -78]]);
+  c.fill();
+  c.fillStyle = fade(c, 0, -120, 0, -60, tone(body, 0.12), body, coat.dark);
+  blob(c, [[32, -84], [42, -74], [51, -74], [56, -84], [57, -98], [60, -108], [68, -110], [69, -100], [66, -84], [60, -68], [49, -60], [38, -62]]);
+  c.fill();
+  blob(c, [[57, -106], [62, -116], [70, -117], [80, -111], [89, -106], [89, -100.6], [80, -99], [70, -100], [61, -99]]);
+  c.fill();
+  c.fillStyle = coat.dark;
+  blob(c, [[59, -113], [58, -120], [63.4, -116.4]]);
+  c.fill();
+  blob(c, [[59, -112], [55, -104], [60, -99], [63, -107]]);
+  c.fill();
+  c.fillStyle = "#1a1210";
+  dot(c, 73, -110.6, 1.5, 1.2);
+  dot(c, 86.6, -104.6, 0.9);
+  line(c, "#1a1210", 0.6, [81, -101], [88, -102]);
+  line(c, "#a8262f", 1.1, [66, -116], [68, -100], [83, -108]);
+  c.restore();
+  if (load) {
+    c.save();
+    c.translate(0, -92 + ride.dy);
+    load();
+    c.restore();
+  }
 }
 
 // ---------- Буга, нохой ----------

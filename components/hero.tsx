@@ -189,7 +189,8 @@ function Buddha({ className }: { className: string }) {
   return (
     <div className={cn("relative h-[clamp(150px,26vh,270px)] w-fit shrink-0", className)} data-bayar="buddha">
       <style>{BUDDHA_CSS}</style>
-      <div aria-hidden className="buddha-rays absolute -inset-x-[48%] top-1/2 aspect-square -translate-y-1/2" />
+      {/* Туяа нь доорх мэндчилгээн дээр давхарладаг — түүхийн холбоосыг нь дарахад саад болохгүй */}
+      <div aria-hidden className="buddha-rays pointer-events-none absolute -inset-x-[48%] top-1/2 aspect-square -translate-y-1/2" />
       <Image src="/holiday/buddha.svg" alt="Бурхан багш" width={240} height={284} preload className="relative h-full w-auto drop-shadow-[0_0_28px_rgba(255,214,120,.75)]" />
     </div>
   );

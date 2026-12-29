@@ -12,7 +12,7 @@ import { GROUND, HEIGHT, K, meadow, mountains, person, sky, stars, stream, type 
 const SHADE = "rgba(20,50,40,.24)";
 
 /** Салхинд найгах өвс, цэцэг */
-function flowers(c: Ctx, w: number, green = "#4d9a4a") {
+export function flowers(c: Ctx, w: number, green = "#4d9a4a") {
   for (let i = 0, x = 4; x < w; i++, x += 15 + rand(i) * 18) {
     if (i % 3) grass(c, x, 108 + rand(i + 2) * 8, 6, green);
     else blossom(c, x, 107 + rand(i + 5) * 9, 2.2, ["#ffffff", "#ffd34d", "#ff9ec4", "#8fd3ff"][(i / 3) % 4 | 0], "#f2a03d");
@@ -206,7 +206,7 @@ export const ehUres: Scene = {
 // ================= Наадам — бүргэдэн дэвэлттэй бөхчүүд, есөн хөлт цагаан туг, сурын харваа, уралдаанч хүүхдүүд =================
 
 /** Сурын бай: эгнээтэй «сур», онох үед нисэж унана */
-function targets(c: Ctx, k: number) {
+export function targets(c: Ctx, k: number) {
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 4 - row; i++) {
       const hit = row === 2 || (row === 1 && i === 1);
@@ -229,11 +229,13 @@ const NOCK: Pose = { turn: 0.3, look: 0.4, nod: 0.2, arms: [null, [0.62, -0.5, 0
 const RAISE: Pose = { ...NOCK, turn: 0.1, look: 0.72, nod: 0, arms: [null, [0.96, 0.03, 0.14]] };
 const DRAWN: Pose = { ...RAISE, lean: -0.05, turn: 0.02, look: 0.8 };
 const ARCHER: [number, Pose][] = [[0.7, NOCK], [1.5, RAISE], [1.8, RAISE], [2.7, DRAWN], [4, DRAWN], [4.8, RAISE], [5.6, NOCK]];
-function archer(c: Ctx, time: number) {
-  const t = loop(time, 6.4);
-  const [x, y, look] = [-7, GROUND + 1, CAST.man];
-  const d = t < 3.4 ? during(t, 1.7, 2.8) : 1 - during(t, 3.4, 3.46);
-  const nocked = t < 3.4;
+/** Харваачийн нэг харвалт; сум нь LOOSED + FLIGHT секундэд онино */
+export const SHOOT = 6.4;
+export const [LOOSED, FLIGHT] = [3.4, 0.42];
+export function archer(c: Ctx, time: number, look: Look = CAST.man, x = -7, y = GROUND + 1, k = K, far = 86) {
+  const t = loop(time, SHOOT);
+  const d = t < LOOSED ? during(t, 1.7, 2.8) : 1 - during(t, LOOSED, LOOSED + 0.06);
+  const nocked = t < LOOSED;
   const p: Pose = { ...play(t, ARCHER), blink: blink(time) && !(t > 2.4 && t < 3.6) };
   const [bx, by] = grip(look, p, 1);
   // Хөвчний онь: баруун гар нь эрүү хүртлээ татна; тавьсны дараа гар нь ардаа сарвайна
@@ -246,12 +248,12 @@ function archer(c: Ctx, time: number) {
     warBow(c, bx, by, nock[0], nock[1], d);
     if (nocked && t > 0.5) arrow(c, nock[0], nock[1]);
   }];
-  person(c, look, x, y, K, p, SHADE);
+  person(c, look, x, y, k, p, SHADE);
   // Ниссэн сум
-  const q = (t - 3.4) / 0.42;
+  const q = (t - LOOSED) / FLIGHT;
   if (q > 0 && q < 1) {
     c.globalAlpha = 1 - q * q;
-    at(c, x + bx * K + q * 86, y + by * K - Math.sin(q * 1.6) * 7, K, () => arrow(c, 0, 0));
+    at(c, x + bx * k + q * far, y + by * k - Math.sin(q * 1.6) * 7, k, () => arrow(c, 0, 0));
     c.globalAlpha = 1;
   }
 }
@@ -259,13 +261,13 @@ function archer(c: Ctx, time: number) {
 // Бүргэдэн дэвэлт: далавчаа дэлгэн өргөж, өвдгөө нугалан гишгэж, эргэнэ
 const RISE: Pose = { turn: -0.45, look: 0.1, lean: 0.09, squat: 0.02, arms: [[0.9, 0.34, 0.04, 0.4], [0.9, 0.24, 0.04, 0.4]], feet: [[0.1, 0.1, 0.24, 0.5], [0.13, 0, 0]] };
 const SINK: Pose = { turn: 0, lean: 0, squat: 0.13, bow: 0.06, arms: [[0.92, -0.18, 0.16, 0.2], [0.92, -0.18, 0.16, 0.2]], feet: [[0.17, 0.04, 0], [0.17, 0, 0]] };
-const DANCE: [number, Pose][] = [[0, SINK], [0.85, RISE], [1.1, RISE], [1.9, SINK], [2.75, mirror(RISE)], [3, mirror(RISE)], [3.8, SINK]];
+export const DANCE: [number, Pose][] = [[0, SINK], [0.85, RISE], [1.1, RISE], [1.9, SINK], [2.75, mirror(RISE)], [3, mirror(RISE)], [3.8, SINK]];
 const eagleDance = (c: Ctx, look: Look, x: number, t: number, i: number) => {
   const k = loop(t, 3.8);
   person(c, look, x + Math.sin((k / 3.8) * TAU) * 4, GROUND + 2, 0.72, { ...play(k, DANCE), open: "flat", smile: k > 1.6 && k < 3.2, blink: blink(t, i) }, SHADE);
 };
 
-const JOCKEYS: [Look, Parameters<typeof gallop>[3]][] = [
+export const JOCKEYS: [Look, Parameters<typeof gallop>[3]][] = [
   [CAST.jockeyRed, "bay"],
   [CAST.jockeyBlue, "grey"],
   [CAST.jockeyGreen, "chestnut"],
@@ -289,7 +291,7 @@ export const naadam: Scene = {
     flowers(c, w, "#4d9a3f");
   },
   acts: [
-    { w: 60, rank: 2, live: archer },
+    { w: 60, rank: 2, live: (c, t) => archer(c, t) },
     {
       w: 144,
       rank: 1,

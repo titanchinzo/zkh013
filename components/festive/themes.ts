@@ -17,7 +17,7 @@ export type Garland = Art & { blink?: [string, string]; move?: "swing" | "shine"
 export type Photo = { src: string; place: string; credit: string; href: string };
 
 export type Theme = {
-  icon: string | Art | ((year: number) => string);
+  icon: string | Art | ((year?: number) => string);
   sky: SkyLayer[];
   garland: Garland;
   /** Аппын доод цэсний дээд ирмэг */

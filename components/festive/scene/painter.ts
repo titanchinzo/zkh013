@@ -1,3 +1,4 @@
+import { keepIn, release, type Cells } from "@/components/festive/scene/pen";
 import { HEIGHT, place, type Env, type Placed, type Scene } from "@/components/festive/scene/scene";
 
 /** Үзэгдлийг canvas дээр зурна: хөдлөхгүй хэсгийг хэмжээ өөрчлөгдөхөд нэг удаа, үлдсэнийг кадр бүрд */
@@ -7,6 +8,8 @@ export class Painter {
   private ground = document.createElement("canvas");
   private props = document.createElement("canvas");
   private near = document.createElement("canvas");
+  /** replay-ийн хадгалсан кадрууд */
+  private cells: Cells = new Map();
   private placed: Placed[] = [];
   /** Нэгжээр: өргөн; px — нэг нэгж хэдэн пиксел */
   private w = 0;
@@ -63,6 +66,7 @@ export class Painter {
 
   frame(t: number) {
     const { scene, env, w, px } = this;
+    keepIn(this.cells);
     const c = this.canvas.getContext("2d")!;
     const layer = (image: HTMLCanvasElement) => {
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -80,5 +84,11 @@ export class Painter {
     this.acts(c, (act, side) => act.live?.(c, t, env, side));
     if (this.covered()) layer(this.near);
     scene.front?.(c, w, t, env);
+  }
+
+  /** Зураг хаагдахад санах ойгоо чөлөөлнө; дараа нь дахин зурахгүй */
+  close() {
+    release([this.heaven, this.ground, this.props, this.near, ...this.cells.values()]);
+    this.cells.clear();
   }
 }

@@ -11,13 +11,14 @@ const BROWN = "#4f3325";
 const GREY = "#bdb9b6";
 const WHITE = "#f3f0ec";
 
-const summer = (build: BuildId, main: string, dark: string, sash: string, trim = "#ffd166", skin = SKIN): Look => ({ build, wear: "deel", skin, hand: skin, main, dark, trim, sash });
-const winter = (build: BuildId, main: string, dark: string, sash: string, fur: string, furDark: string, hand: string, skin = SKIN): Look => ({ build, wear: "deel", skin, hand, main, dark, trim: "#ffd166", sash, fur, furDark });
-const shirt = (build: BuildId, main: string, dark: string, legs: string, skin = SKIN): Look => ({ build, wear: "shirt", skin, hand: skin, main, dark, trim: "rgba(255,255,255,.55)", sash: "", legs, shoe: "#f4f6fb" });
-const child = (build: BuildId, main: string, dark: string, legs: string, skin = FAIR): Look => ({ ...shirt(build, main, dark, legs, skin), short: true });
+// Түүхийн бүлгүүдийн дүрүүдэд ч (story/cast.ts)
+export const summer = (build: BuildId, main: string, dark: string, sash: string, trim = "#ffd166", skin = SKIN): Look => ({ build, wear: "deel", skin, hand: skin, main, dark, trim, sash });
+export const winter = (build: BuildId, main: string, dark: string, sash: string, fur: string, furDark: string, hand: string, skin = SKIN): Look => ({ build, wear: "deel", skin, hand, main, dark, trim: "#ffd166", sash, fur, furDark });
+export const shirt = (build: BuildId, main: string, dark: string, legs: string, skin = SKIN): Look => ({ build, wear: "shirt", skin, hand: skin, main, dark, trim: "rgba(255,255,255,.55)", sash: "", legs, shoe: "#f4f6fb" });
+export const child = (build: BuildId, main: string, dark: string, legs: string, skin = FAIR): Look => ({ ...shirt(build, main, dark, legs, skin), short: true });
 
 const camo: [string, string] = ["#5b6b3c", "#a89468"];
-const soldier = (build: BuildId, skin = SKIN): Look => ({
+export const soldier = (build: BuildId, skin = SKIN): Look => ({
   build, wear: "coat", skin, hand: skin, main: "#7d8a53", dark: "#5b6b3c", trim: "#46522f", sash: "#4c4633", legs: "#6d7a48", shoe: "#3a3026", camo,
   hat: { kind: "helmet", color: "#76834f" },
 });

@@ -119,7 +119,7 @@ export function rider(c: Ctx, look: Look, coat: keyof typeof HORSES, gait: Gait,
 }
 
 /** Давхих морьтны хүрээ (хэмжсэн): сүүлний үзүүрээс хошуу хүртэл */
-const RIDER: Box = [-82, -136, 76, 8];
+const RIDER: Box = [-82, -147, 76, 8];
 /** Сэлэм, туг, сүлд өргөсөн морьтных */
 export const TALL: Box = [-82, -191, 76, 8];
 type Gallop = {

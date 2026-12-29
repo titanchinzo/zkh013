@@ -11,7 +11,7 @@ import { GROUND, HEIGHT, K, mountains, person, sky, stars, type Scene } from "@/
 // мэндчилгээний дээр томоор тавьдаг (components/hero.tsx) тул туузанд зөвхөн хажуугийн үзэгдлүүд.
 
 /** Бадамлянхуа: (x, y) — суурь, s — дэлбээний урт, open — дэлгэрсэн хэмжээ (0–1) */
-function lotus(c: Ctx, x: number, y: number, s: number, open: number) {
+export function lotus(c: Ctx, x: number, y: number, s: number, open: number) {
   const petal = (angle: number, k: number, fill: string) => {
     c.save();
     c.translate(x, y);
@@ -33,7 +33,7 @@ function lotus(c: Ctx, x: number, y: number, s: number, open: number) {
 }
 
 /** Зулын цөгц: (x, y) — суурь */
-function lamp(c: Ctx, x: number, y: number, s: number, t: number) {
+export function lamp(c: Ctx, x: number, y: number, s: number, t: number) {
   c.fillStyle = fade(c, x - s * 0.5, 0, x + s * 0.5, 0, "#fff0ae", "#f0b63e", "#b97a1c");
   c.beginPath();
   c.moveTo(x - s * 0.5, y - s);
@@ -51,7 +51,7 @@ function lamp(c: Ctx, x: number, y: number, s: number, t: number) {
 }
 
 /** Цагаан суварга: шаталсан суурь, бумба, арван гурван давхар алтан хүрд, нар сар */
-function stupa(c: Ctx, x: number, y: number) {
+export function stupa(c: Ctx, x: number, y: number) {
   c.save();
   c.translate(x, y);
   c.fillStyle = "rgba(20,10,30,.3)";
@@ -81,7 +81,7 @@ function stupa(c: Ctx, x: number, y: number) {
 
 const WIND_HORSE = ["#2f7fe0", "#ffffff", "#e23b45", "#3aa35f", "#ffd23f"];
 /** Таван өнгийн хийморь: a-аас b хүртэл унжсан олс, салхинд хийсэх дарцаг */
-function windHorses(c: Ctx, a: readonly [number, number], b: readonly [number, number], sag: number, n: number, t: number) {
+export function windHorses(c: Ctx, a: readonly [number, number], b: readonly [number, number], sag: number, n: number, t: number) {
   const point = (k: number) => [mix(a[0], b[0], k), mix(a[1], b[1], k) + Math.sin(k * Math.PI) * sag] as const;
   c.strokeStyle = "rgba(255,255,255,.7)";
   c.lineWidth = 0.7;
@@ -104,7 +104,7 @@ function windHorses(c: Ctx, a: readonly [number, number], b: readonly [number, n
 }
 
 /** Эргэдэг мааний хүрд: тулгуур, дээвэр нь хөдлөхгүй хэсэгт */
-function wheel(c: Ctx, x: number, y: number, t: number) {
+export function wheel(c: Ctx, x: number, y: number, t: number) {
   const [r, h] = [13, 34];
   c.fillStyle = fade(c, x - r, 0, x + r, 0, "#8f1f24", "#d8323c", "#8f1f24");
   c.fillRect(x - r, y - h, r * 2, h);
@@ -133,7 +133,7 @@ function wheel(c: Ctx, x: number, y: number, t: number) {
 }
 
 const SHADE = "rgba(40,10,20,.3)";
-const NOVICE: Look = { ...CAST.boy, main: "#a8322f", dark: "#7c1f22", trim: "#ffcf4a", sash: "#f2a62c", hat: undefined, hair: undefined };
+export const NOVICE: Look = { ...CAST.boy, main: "#a8322f", dark: "#7c1f22", trim: "#ffcf4a", sash: "#f2a62c", hat: undefined, hair: undefined };
 
 /** Залбирагч: алгаа хавсран мэхийнэ; side — зургийн голын Бурхан багш руу харна */
 function worshipper(c: Ctx, look: Look, x: number, y: number, side: 1 | -1, t: number, i: number) {

@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { Footer } from "@/components/footer";
 import { HolidayStory } from "@/components/festive/history";
-import { FestiveScene } from "@/components/festive/scene";
+import { StoryScene } from "@/components/festive/story-scene";
 import { Sources } from "@/components/history-parts";
 import { MglHeading } from "@/components/mgl/mgl-heading";
 import { MglBand } from "@/components/mgl/mgl-ornaments";
@@ -49,7 +49,7 @@ export default async function HolidayPage({ params }: PageProps<"/bayar/[id]">) 
   );
 }
 
-/** Монгол бичгийн горим: зургийн доор босоо бичвэр, хэвтээ гүйлгэнэ */
+/** Монгол бичгийн горим: зургийн доор босоо бичвэр, хэвтээ гүйлгэнэ. Хоёулаа нэг дэлгэцэнд багтаж, зураг нь уншиж байгаа бүлгээ дагана */
 async function MglStory({ id, t }: { id: HistoryId; t: Translate }) {
   const history = HOLIDAY_HISTORY[id];
   // Толь бичигт (mgl:sync) хараахан ороогүй бол мэдээ шиг хөрвүүлж кэшлэнэ
@@ -67,13 +67,16 @@ async function MglStory({ id, t }: { id: HistoryId; t: Translate }) {
       <Nav />
       <main className="flex-1 pb-20 pt-24 md:pt-12">
         <article className="container mx-auto max-w-6xl px-4" data-bayar="story">
-          <MglBand className="mb-8" />
-          <FestiveScene id={id} kind="card" className="relative mb-8 h-52 rounded-2xl border border-gold/40 md:h-72" />
-          <MglScroller label={title} className="flex h-[72vh] min-h-[460px] flex-row gap-8 pb-4">
-            <MglHeading as="h1" eyebrow={date} title={title} />
-            <p className="mgl-v shrink-0 border-l-4 border-primary pl-3 text-xl leading-relaxed text-foreground/90">{lead}</p>
+          <MglBand className="mb-4" />
+          <StoryScene scenes={[id, ...history.chapters.map(({ scene }) => scene)]} className="relative mb-4 h-44 rounded-2xl border border-gold/40 md:h-56" />
+          <MglScroller label={title} className="flex h-(--tall) flex-row gap-8 pb-4 [--tall:max(100svh-21.5rem,420px)]">
+            <div data-part className="flex shrink-0 flex-row gap-8">
+              {/* Урт гарчиг намхан дэлгэцэнд тасрахгүй, дараагийн багана руу шилжинэ (оройн өлзий, доод зай 3.5rem) */}
+              <MglHeading as="h1" eyebrow={date} title={title} className="[&_h1]:max-h-[calc(var(--tall)-3.5rem)]" />
+              <p className="mgl-v shrink-0 border-l-4 border-primary pl-3 text-xl leading-relaxed text-foreground/90">{lead}</p>
+            </div>
             {chapters.map(([when, name, text]) => (
-              <section key={name} className="flex shrink-0 flex-row gap-3 border-l border-gold/35 pl-4">
+              <section key={name} data-part className="flex shrink-0 flex-row gap-3 border-l border-gold/35 pl-4">
                 <p className="mgl-v text-sm text-gold">{when}</p>
                 <h2 className="mgl-v text-2xl leading-snug text-foreground">{name}</h2>
                 <p className="mgl-v text-lg leading-relaxed text-foreground/85">{text}</p>
