@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Camera, MapPin, X } from "lucide-react";
+import { Camera, MapPin, ScrollText, X } from "lucide-react";
 import { festiveKey, type Festive } from "@/lib/festive";
+import { historyId, type HistoryId } from "@/lib/holiday-history";
 import { useFestive, useSnowGame } from "@/lib/use-festive";
 import { FestiveGarland } from "@/components/festive/decor";
+import { HistoryPill } from "@/components/festive/history";
 import { FestiveScene } from "@/components/festive/scene";
 import { THEMES, type Photo } from "@/components/festive/themes";
 import { SnowHop, SnowPill } from "@/components/snow/entry";
@@ -29,34 +31,46 @@ export function FestiveCap() {
   );
 }
 
+/** Картыг дарахад нээгдэх зүйлс. covered — тоглоом эсвэл түүх нээлттэй, картын зураг хөдлөхгүй */
+type Actions = { onPlay: () => void; onHistory: (id: HistoryId) => void; covered: boolean };
+
 /**
- * Шинэ жилийн картад: дарахад «Цасны тулаан» нээгдэнэ. Товчны талбай (after) бүх картыг хамарна — эцэг нь relative; товчинд
- * transform (active:scale г.м) бүү тавь: дарах агшинд талбай нь товч хүртлээ агшиж, дарагдахгүй болно
+ * Картыг дарахад: шинэ жилээр «Цасны тулаан», түүхтэй баярт түүх нь нээгдэнэ. Товчны талбай (after) бүх картыг хамарна — эцэг нь
+ * relative; товчинд transform (active:scale г.м) бүү тавь: дарах агшинд талбай нь товч хүртлээ агшиж, дарагдахгүй болно
  */
-function PlayButton({ onPlay, className }: { onPlay: () => void; className: string }) {
+function CardButton({ kind, onClick, className }: { kind: "play" | "history"; onClick: () => void; className: string }) {
   return (
     <button
       type="button"
-      onClick={onPlay}
-      data-bayar="play"
+      onClick={onClick}
+      data-bayar={kind}
       className={cn("flex w-fit items-center gap-1.5 rounded-full bg-white font-extrabold text-[#17265c] after:absolute after:inset-0 active:bg-sky-100", className)}
     >
-      <SnowHop /> Цасаар тоглох
+      {kind === "play" ? (
+        <>
+          <SnowHop /> Цасаар тоглох
+        </>
+      ) : (
+        <>
+          <ScrollText className="size-4" aria-hidden /> Түүхийг нь үзэх
+        </>
+      )}
     </button>
   );
 }
 
 /**
- * «Нүүр»: баяр хүртэлх хоног, баярын өдөр мэндчилгээ. Хаасан бол энэ баярт дахин гарахгүй. Шинэ жилээр картыг дарахад тоглоом
- * нээгдэнэ; картыг хаасан, эсвэл өөр баярын төрх түр давамгайлсан өдрүүдэд шинэ жил хүртэлх хоног жижиг товчоор үлдэнэ.
+ * «Нүүр»: баяр хүртэлх хоног, баярын өдөр мэндчилгээ. Хаасан бол энэ баярт дахин гарахгүй. Шинэ жилээр картыг дарахад тоглоом,
+ * зарим баярт түүх нь нээгдэнэ; картыг хаасан бол тэр нь жижиг товчоор үлдэнэ. Өөр баярын төрх түр давамгайлсан өдрүүдэд ч шинэ
+ * жил хүртэлх хоног, тоглоом нь товчоор харагдана.
  */
-export function FestiveCard({ onPlay }: { onPlay: () => void }) {
+export function FestiveCard(actions: Actions) {
   const festive = useFestive();
   const game = useSnowGame();
-  return festive && <Card key={festiveKey("card", festive)} festive={festive} game={game} onPlay={onPlay} />;
+  return festive && <Card key={festiveKey("card", festive)} festive={festive} game={game} {...actions} />;
 }
 
-function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | null; onPlay: () => void }) {
+function Card({ festive, game, onPlay, onHistory, covered }: Actions & { festive: Festive; game: Festive | null }) {
   const key = festiveKey("card", festive);
   // Зөвхөн хөтөч дээр (useFestive) гарах тул localStorage-ийг шууд уншиж болно
   const [hidden, setHidden] = useState(() => {
@@ -67,8 +81,15 @@ function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | nul
     }
   });
   const playable = game?.id === festive.id;
+  const story = historyId(festive.id);
   const pill = game && (hidden || !playable) && <SnowPill game={game} onPlay={onPlay} />;
-  if (hidden) return pill || null;
+  if (hidden)
+    return (
+      <>
+        {story && <HistoryPill festive={festive} onOpen={() => onHistory(story)} />}
+        {pill}
+      </>
+    );
   const { cardTone } = THEMES[festive.id];
   const hide = () => {
     try {
@@ -83,11 +104,12 @@ function Card({ festive, game, onPlay }: { festive: Festive; game: Festive | nul
         aria-label="Баярын мэндчилгээ"
         data-bayar="card"
       >
-        <FestiveScene id={festive.id} year={festive.year} kind="card" className="relative h-44" />
+        <FestiveScene id={festive.id} year={festive.year} kind="card" covered={covered} className="relative h-44" />
         <div className="p-4">
           <p className="text-base font-extrabold text-white">{festive.title}</p>
           <p className="mt-1 text-sm text-white/75">{festive.text}</p>
-          {playable && <PlayButton onPlay={onPlay} className="mt-3 px-4 py-2 text-sm" />}
+          {playable && <CardButton kind="play" onClick={onPlay} className="mt-3 px-4 py-2 text-sm" />}
+          {story && <CardButton kind="history" onClick={() => onHistory(story)} className="mt-3 px-4 py-2 text-sm" />}
         </div>
         <button
           onClick={hide}
@@ -160,13 +182,14 @@ export function FestivePhoto() {
  * Компьютерийн апп нээгдэхэд хамгийн түрүүнд харагддаг чатын хоосон талбарт (яриа сонгоогүй үед): унжсан чимэглэл, том
  * мэндчилгээ, зарим баярт ард нь нутаг усны зураг. Эцэг нь байрлалтай (fixed), flex-col, голлуулсан байна.
  */
-export function FestiveWelcome({ onPlay }: { onPlay: () => void }) {
+export function FestiveWelcome({ onPlay, onHistory, covered }: Actions) {
   const festive = useFestive();
   const game = useSnowGame();
   if (!festive) return null;
   const { cardTone } = THEMES[festive.id];
   const photo = photoOf(festive);
   const playable = game?.id === festive.id;
+  const story = historyId(festive.id);
   return (
     <>
       <FestiveGarland className="absolute inset-x-0 top-0" />
@@ -177,11 +200,12 @@ export function FestiveWelcome({ onPlay }: { onPlay: () => void }) {
         data-bayar="welcome"
       >
         {/* Намхан цонхонд мэндчилгээтэйгээ багтана */}
-        <FestiveScene id={festive.id} year={festive.year} kind="card" className="relative h-[min(16rem,34vh)]" />
+        <FestiveScene id={festive.id} year={festive.year} kind="card" covered={covered} className="relative h-[min(16rem,34vh)]" />
         <div className="flex flex-col items-center gap-3 px-10 pb-8 pt-6">
           <p className="text-balance text-2xl font-extrabold text-white">{festive.title}</p>
           <p className="text-balance text-white/80">{festive.text}</p>
-          {playable && <PlayButton onPlay={onPlay} className="mt-1 px-6 py-3 text-base" />}
+          {playable && <CardButton kind="play" onClick={onPlay} className="mt-1 px-6 py-3 text-base" />}
+          {story && <CardButton kind="history" onClick={() => onHistory(story)} className="mt-1 px-6 py-3 text-base" />}
         </div>
       </section>
       {game && !playable && (

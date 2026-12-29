@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { HolidayId } from "@/lib/festive";
 import { Painter } from "@/components/festive/scene/painter";
+import { forget } from "@/components/festive/scene/pen";
 import type { Env } from "@/components/festive/scene/scene";
 import { SCENES } from "@/components/festive/scene/scenes";
 
@@ -32,8 +33,8 @@ function load(src: string, w: number, h: number) {
 
 export type SceneProps = {
   id: HolidayId;
-  /** Баярын он */
-  year: number;
+  /** Баярын он (Цагаан сарын жилийн амьтан); өгөхгүй бол энэ он */
+  year?: number;
   /** card — тэнгэртэй нь (карт дотор); strip — сайтын нүүрний доод ирмэгт, гэрэл зургийн дээр зөвхөн газар, дүрүүд */
   kind: "card" | "strip";
 };
@@ -45,7 +46,7 @@ export function SceneCanvas({ id, year, kind }: SceneProps) {
   useEffect(() => {
     const canvas = ref.current!;
     const scene = SCENES[id];
-    const env: Env = { flag: null, picture: null, year, card: kind === "card" };
+    const env: Env = { flag: null, picture: null, year: year ?? new Date().getFullYear(), card: kind === "card" };
     const painter = new Painter(canvas, scene, env);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     let sized = false;
@@ -110,6 +111,7 @@ export function SceneCanvas({ id, year, kind }: SceneProps) {
       sight.disconnect();
       document.removeEventListener("visibilitychange", update);
       calm.removeEventListener("change", update);
+      forget();
     };
   }, [id, year, kind]);
 

@@ -139,6 +139,42 @@ export function glow(c: Ctx, x: number, y: number, r: number, color: string, cle
   dot(c, x, y, r);
 }
 
+/** Зурах хүрээ: [зүүн, дээд, баруун, доод] — (x, y)-ээс, k-гаар томруулахын өмнөх нэгжээр */
+export type Box = readonly [left: number, top: number, right: number, bottom: number];
+/** Нэг эргэлтийг хэдэн кадраар */
+const STEPS = 16;
+const cells = new Map<string, HTMLCanvasElement>();
+/**
+ * Ард нь давхих, гүйх олон дүр: нэг эргэлтийн (turn 0–1) кадруудыг анх хэрэг болоход нь зурж хадгалаад, дараа нь зөвхөн хуулна.
+ * Кадр бүрд шинээр зурвал зургийн ачааллын тал нь эндээс гардаг. draw зөвхөн turn-аас хамаарна, id — дүр бүрд өөр;
+ * толин тусгалтай (at-ийн flip) дотор хэрэглэхгүй.
+ */
+export function replay(c: Ctx, id: string, x: number, y: number, k: number, turn: number, [left, top, right, bottom]: Box, draw: (c: Ctx, turn: number) => void) {
+  const { a, d, e, f } = c.getTransform();
+  const size = a * k;
+  const step = Math.floor(loop(turn, 1) * STEPS);
+  const key = `${id} ${step} ${size.toFixed(3)}`;
+  let cell = cells.get(key);
+  if (!cell) {
+    // Цонхны хэмжээ өөрчлөгдөх бүрд шинээр зурагдана: хуучнууд нь санах ойд хуримтлагдахгүй
+    if (cells.size >= 300) cells.clear();
+    cell = document.createElement("canvas");
+    [cell.width, cell.height] = [Math.ceil((right - left) * size), Math.ceil((bottom - top) * size)];
+    const own = cell.getContext("2d")!;
+    own.scale(size, size);
+    own.translate(-left, -top);
+    draw(own, step / STEPS);
+    cells.set(key, cell);
+  }
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  // Бүтэн пиксел дээр тавина: бүдгэрэхгүй
+  c.drawImage(cell, Math.round(e + (x + left * k) * a), Math.round(f + (y + top * k) * d));
+  c.restore();
+}
+/** Хадгалсан кадруудыг чөлөөлнө (зураг хаагдахад) */
+export const forget = () => cells.clear();
+
 export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** 0 → 1 зөөлөн */

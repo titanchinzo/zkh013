@@ -46,12 +46,15 @@ import { useDesktopLayout } from "@/lib/use-desktop-layout";
 import { ALERT_LEVEL_EDGE, AlertLevelBadge } from "@/components/alert-level";
 import { usePolling } from "@/lib/use-polling";
 import { BusScreen, BusTab, RouteScreen } from "@/components/app/bus";
+import { Screen } from "@/components/app/screen";
 import { FestiveCap, FestiveCard, FestivePhoto, FestiveWelcome } from "@/components/festive/app";
 import { FestiveGarland, FestiveSky } from "@/components/festive/decor";
+import { HolidayStory } from "@/components/festive/history";
 import { FestiveMusic } from "@/components/festive/music";
 import { clearChatHistory } from "@/lib/chat-store";
 import { closeNotifications } from "@/lib/notifications";
 import type { Festive } from "@/lib/festive";
+import { historyId, type HistoryId } from "@/lib/holiday-history";
 import { OPEN_SNOW } from "@/lib/in-app";
 import { useSnowGame } from "@/lib/use-festive";
 
@@ -138,7 +141,7 @@ function urlBase64ToUint8Array(base64: string) {
 // админ, хүний нөөц, нийтлэгчид сайтаар ирсэн зурвас (?inbox=1); супер админд үйлдлийн бүртгэл (?activity=1, зөвхөн
 // устгасан ?activity=removed);
 // «Автобус» — чиглэлүүд, автобусны байршил (?tab=bus, чиглэл ?route=<id>, чиглэлгүй автобус ?bus=<id>);
-// «Цасны тулаан» — шинэ жилийн тоглоом (?snow=1, хамт олны урилга ?snow=<код>)
+// «Цасны тулаан» — шинэ жилийн тоглоом (?snow=1, хамт олны урилга ?snow=<код>); баярын түүх (?bayar=<баяр>)
 type Tab = "home" | "news" | "training" | "chat" | "phones" | "bus";
 const TITLES: Record<Tab, string> = {
   home: "Зарлан мэдээлэх",
@@ -174,6 +177,7 @@ export function AlertApp() {
   // Улирал нь биш, эсвэл админ хаасан бол тоглоом нээгдэхгүй — «Нүүр» харагдана
   const game = useSnowGame();
   const snow = game && params.get("snow");
+  const story = historyId(params.get("bayar"));
   const tab: Tab =
     chatWith || params.get("tab") === "chat"
       ? "chat"
@@ -343,6 +347,7 @@ export function AlertApp() {
           route={route}
           game={game}
           snow={snow}
+          story={story}
           sitePage={sitePage}
           ring={ring}
           apk={apk}
@@ -798,6 +803,7 @@ function ApprovedView({
   route,
   game,
   snow,
+  story,
   sitePage,
   ring,
   apk,
@@ -817,6 +823,8 @@ function ApprovedView({
   // «Цасны тулаан» нээлттэй бол шинэ жил хүртэлх хоног; snow — тоглоом дэлгэц дээр байна («1» эсвэл урилгын код)
   game: Festive | null;
   snow: string | null;
+  // Нээлттэй буй баярын түүх
+  story: HistoryId | null;
   sitePage: string | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
@@ -836,6 +844,8 @@ function ApprovedView({
   const pushed = useRef(false);
   // Компьютерийн апп: зүүн цэс үргэлж харагдана; өргөн цонхонд чатын жагсаалт, яриа зэрэгцэнэ
   const { desktop, wide } = useDesktopLayout();
+  // Тоглоом, түүх бүтэн дэлгэцийг эзэлсэн үед доорх тэнгэр, картын зураг хөдлөхгүй (батерей)
+  const festiveOpen = Boolean(snow || story);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/app/feed", { cache: "no-store" });
@@ -926,7 +936,7 @@ function ApprovedView({
   const inboxShown = inbox && feed?.messages !== undefined;
   const activityShown = activity !== null && feed?.activity !== undefined;
   const overlay = Boolean(
-    chatWith || newsId || write || bus || route || snow || inboxShown || activityShown || (feed?.requests !== undefined && manage)
+    chatWith || newsId || write || bus || route || snow || story || inboxShown || activityShown || (feed?.requests !== undefined && manage)
   );
   const switchTab = (next: Tab) => {
     // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
@@ -1035,7 +1045,15 @@ function ApprovedView({
     pushed.current = true;
     window.history.pushState(null, "", "/app?snow=1");
   }, []);
-  const closeSnow = useCallback(() => {
+  // Баярын картыг дарахад түүх нь; түүх дотроос өөр баярынх руу шилжихэд «Буцах» нэг л удаа
+  const openStory = useCallback((id: HistoryId) => {
+    const url = `/app?bayar=${id}`;
+    if (new URLSearchParams(window.location.search).has("bayar")) return window.history.replaceState(null, "", url);
+    pushed.current = true;
+    window.history.pushState(null, "", url);
+  }, []);
+  // Тоглоом, түүхийг хаах
+  const closeFestive = useCallback(() => {
     if (pushed.current) {
       pushed.current = false;
       window.history.back();
@@ -1068,7 +1086,7 @@ function ApprovedView({
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
-      {!snow && <FestiveSky fireworks={tab === "home"} />}
+      {!festiveOpen && <FestiveSky fireworks={tab === "home"} />}
       {/* Мэдэгдэл асаагаагүй бол бүх хэсэгт байнга */}
       {feed && <PushBanner push={push} />}
       <div className={tab === "home" ? "space-y-6" : "hidden"}>
@@ -1083,7 +1101,7 @@ function ApprovedView({
             onManage={openManage}
             onInbox={openInbox}
             onActivity={openActivity}
-            onPlay={openSnow}
+            festive={{ onPlay: openSnow, onHistory: openStory, covered: festiveOpen }}
           />
         ) : (
           <p className="text-sm text-muted-foreground">Ачааллаж байна...</p>
@@ -1111,7 +1129,7 @@ function ApprovedView({
       )}
       {tab === "chat" && !chatWith && wide && (
         <div className="fixed inset-y-0 left-[25rem] right-0 z-20 flex flex-col items-center justify-center gap-2 bg-background text-muted-foreground">
-          <FestiveWelcome onPlay={openSnow} />
+          <FestiveWelcome onPlay={openSnow} onHistory={openStory} covered={festiveOpen} />
           <MessageCircle className="size-10" aria-hidden />
           <p className="text-sm">Чатлах хүнээ зүүн талаас сонгоно уу</p>
         </div>
@@ -1130,8 +1148,13 @@ function ApprovedView({
       {bus && !route && <BusScreen selected={bus} onBack={closeBus} onSelect={selectBus} />}
       {game && snow && (
         <div className="fixed inset-0 z-50 bg-[#1a2458] desktop:left-20" role="dialog" aria-label="Цасны тулаан">
-          <SnowGame place="app" code={snow === "1" ? null : snow} onCode={clearInvite} onClose={closeSnow} title={game.title} music={!desktop} />
+          <SnowGame place="app" code={snow === "1" ? null : snow} onCode={clearInvite} onClose={closeFestive} title={game.title} music={!desktop} />
         </div>
+      )}
+      {story && (
+        <Screen key={story} title="Баярын түүх" onBack={closeFestive}>
+          <HolidayStory id={story} place="app" onOpen={openStory} />
+        </Screen>
       )}
       {(desktop || !overlay) && <BottomNav
           tab={tab}
@@ -1279,7 +1302,7 @@ function HomeView({
   onManage,
   onInbox,
   onActivity,
-  onPlay,
+  festive,
 }: {
   feed: Feed;
   push: PushState;
@@ -1290,7 +1313,7 @@ function HomeView({
   onManage: (view: ManageView) => void;
   onInbox: () => void;
   onActivity: () => void;
-  onPlay: () => void;
+  festive: React.ComponentProps<typeof FestiveCard>;
 }) {
   return (
     <>
@@ -1320,7 +1343,7 @@ function HomeView({
         </div>
       )}
 
-      <FestiveCard onPlay={onPlay} />
+      <FestiveCard {...festive} />
 
       {feed.person && <ProfileCard person={feed.person} onChange={onChange} />}
 

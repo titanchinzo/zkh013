@@ -7,6 +7,8 @@ export type Gait = {
   /** Алхааны үе: 1 — дөрвөн хөл нэг эргэлт */
   phase: number;
   kind: "stand" | "walk" | "canter";
+  /** Хойд хоёр хөл дээрээ цоройсон: [хэдий (0–1), урд хөлөөрөө савчих үе] */
+  rear?: readonly [up: number, beat: number];
 };
 /** Нэг эргэлтэд явах зай */
 export const STRIDE = { stand: 1, walk: 78, canter: 146 } as const;
@@ -15,7 +17,16 @@ const DUTY = { stand: 1, walk: 0.62, canter: 0.32 } as const;
 const BEAT = { stand: [0, 0, 0, 0], walk: [0, 0.5, 0.25, 0.75], canter: [0, 0.14, 0.4, 0.54] } as const;
 
 /** Туурайны байрлал: [урагш, өргөлт, нугаралт 0–1] */
-function hoof({ phase, kind }: Gait, leg: number, size: number): readonly [number, number, number] {
+function hoof(gait: Gait, leg: number, size: number): readonly [number, number, number] {
+  const [ahead, up, fold] = tread(gait, leg, size);
+  if (!gait.rear?.[0]) return [ahead, up, fold];
+  const [high, phase] = gait.rear;
+  const beat = Math.sin((phase + [0, 0.5, 0, 0.42][leg]) * TAU);
+  // Хойд хөлөө сольж гишгэн тэнцвэрээ олно, урд хөлөөрөө савчина
+  const to = leg < 2 ? [leg ? 7 : -3, Math.max(0, beat) * 3, 0] : [15 + beat * 8, 46 + beat * 10, 0.72];
+  return [mix(ahead, to[0] * size, high), mix(up, to[1] * size, high), mix(fold, to[2], high)];
+}
+function tread({ phase, kind }: Gait, leg: number, size: number): readonly [number, number, number] {
   if (kind === "stand") return [0, 0, 0];
   const duty = DUTY[kind];
   const reach = STRIDE[kind] * duty * size;
@@ -55,7 +66,12 @@ type Frame = {
 
 /** Биеийн хазайлт, дээш доош хөдөлгөөн */
 type Ride = { dy: number; turn: number };
-const move = ({ phase, kind }: Gait, size: number): Ride =>
+const move = (gait: Gait, size: number): Ride => {
+  const { dy, turn } = pace(gait, size);
+  const [up, beat] = gait.rear ?? [0, 0];
+  return { dy: dy - 13 * up * size, turn: turn + (-0.62 + Math.sin(beat * TAU) * 0.03) * up };
+};
+const pace = ({ phase, kind }: Gait, size: number): Ride =>
   kind === "canter" ? { dy: (Math.sin((phase + 0.06) * TAU) * 3.4 - 2) * size, turn: Math.sin((phase - 0.17) * TAU) * 0.055 } : kind === "walk" ? { dy: Math.cos(phase * TAU * 2) * 0.7 * size, turn: Math.sin(phase * TAU * 2) * 0.008 } : { dy: 0, turn: 0 };
 const spin = ([x, y]: Pt, { dy, turn }: Ride, [ox, oy]: Pt): Pt => {
   const [dx, dy0] = [x - ox, y - oy];
@@ -77,7 +93,7 @@ function leg(c: Ctx, f: Frame, coat: Coat, gait: Gait, ride: Ride, index: number
   const ankle: Pt = [ground[0] - (2.4 - fold * 5) * size, ground[1] - f.fetlock * (1 - fold * 0.18)];
   const [a, b, d] = hind ? f.back : f.fore;
   // Мөр, гуяны яс туурайгаа дагаж савлана
-  const swing = (hind ? 0.5 : -0.62) + (ahead / (52 * size)) * (hind ? 0.62 : 0.5);
+  const swing = (hind ? 0.5 : -0.62) + (ahead / (52 * size)) * (hind ? 0.62 : 0.5) - (gait.rear && !hind ? ride.turn * gait.rear[0] : 0);
   const knee: Pt = [top[0] + Math.sin(swing) * a, top[1] + Math.cos(swing) * a];
   const mid = joint(knee, ankle, b, d, hind ? -1 : 1);
   const w = thick;
@@ -159,7 +175,8 @@ export function drawHorse(c: Ctx, look: HorseLook, gait: Gait, rider?: (bit: Pt)
   blob(c, [[-14, -72], [-32, -72.6], [-38.6, -63], [-37, -52], [-28, -46.6], [-17, -52]]);
   c.fill();
   // Хүзүү, толгой: давхихад урагшаа сунана
-  const nod = run ? 0.24 + Math.sin((gait.phase + 0.1) * TAU) * 0.07 : gait.kind === "walk" ? 0.06 + Math.sin(gait.phase * TAU * 2) * 0.03 : 0;
+  const [up, beat] = gait.rear ?? [0, 0];
+  const nod = up * (0.34 + Math.sin(beat * TAU) * 0.05) + (run ? 0.24 + Math.sin((gait.phase + 0.1) * TAU) * 0.07 : gait.kind === "walk" ? 0.06 + Math.sin(gait.phase * TAU * 2) * 0.03 : 0);
   c.save();
   c.translate(25, -66);
   c.rotate(nod);
@@ -257,79 +274,7 @@ function neck(c: Ctx, look: HorseLook, run: boolean, wave: number) {
   c.stroke();
 }
 
-// ---------- Үхэр, буга, нохой ----------
-
-const OX: Frame = { size: 0.94, front: [27, -44], hind: [-27, -48], fore: [12, 15.5, 11.5], back: [14, 17.5, 14.5], thick: 3.5, fetlock: 7 };
-/** Шар үхэр: гэр тэрэг татна */
-export function drawOx(c: Ctx, gait: Gait, coat: Coat = { body: "#5a4540", dark: "#33262a", light: "#d8c4a4", legs: "#46353a", hoof: "#1f191b" }) {
-  const ride = move(gait, 0.9);
-  for (const i of [0, 2]) leg(c, OX, coat, gait, ride, i);
-  c.save();
-  c.translate(0, ride.dy);
-  const sway = Math.sin(gait.phase * TAU) * 2;
-  c.strokeStyle = coat.dark;
-  c.lineWidth = 2;
-  c.lineCap = "round";
-  c.beginPath();
-  curve(c, [[-40, -64], [-44, -52], [-43 + sway * 0.4, -36]]);
-  c.stroke();
-  c.fillStyle = coat.dark;
-  blob(c, [[-43 + sway * 0.4, -37], [-40.4 + sway * 0.7, -26], [-43 + sway, -18], [-46 + sway * 0.7, -26]]);
-  c.fill();
-  c.fillStyle = fade(c, 0, -72, 0, -28, tone(coat.body, 0.14), coat.body, coat.dark);
-  blob(c, [[25, -73], [14, -69], [-4, -66.6], [-24, -68], [-37, -66.6], [-43, -59], [-42, -46], [-33, -36], [-14, -30], [8, -28.6], [26, -31], [37, -37], [42, -49], [38, -64]]);
-  c.fill();
-  c.restore();
-  for (const i of [1, 3]) leg(c, OX, coat, gait, ride, i);
-  c.save();
-  c.translate(0, ride.dy);
-  c.fillStyle = fade(c, 0, -72, 0, -28, tone(coat.body, 0.14), coat.body, coat.dark);
-  blob(c, [[14, -66], [32, -68], [41, -52], [36, -40], [24, -37], [15, -46]]);
-  c.fill();
-  blob(c, [[-22, -66], [-38, -64], [-42, -51], [-36, -40], [-25, -38], [-17, -50]]);
-  c.fill();
-  // Толгой: нам, дух өргөн, эвэр дээш матигар
-  c.save();
-  c.translate(38, -58);
-  c.rotate(0.05 + Math.sin(gait.phase * TAU * 2) * 0.03);
-  c.fillStyle = coat.dark;
-  blob(c, [[-6, 12], [2, 4], [8, 10], [4, 20], [-4, 24]]);
-  c.fill();
-  const horn = (dx: number, color: string) => {
-    c.strokeStyle = color;
-    c.lineWidth = 2.6;
-    c.lineCap = "round";
-    c.beginPath();
-    curve(c, [[8 + dx, -8], [12 + dx, -14], [17 + dx, -17], [19 + dx, -23.4]]);
-    c.stroke();
-  };
-  horn(-3.6, "#b3a07e");
-  c.fillStyle = fade(c, 0, -10, 16, 16, tone(coat.body, 0.12), coat.body, coat.dark);
-  blob(c, [[-6, -10], [3, -12], [11, -9], [17, 0], [22, 10], [22.4, 15.6], [18, 17.6], [12, 14.6], [4, 9], [-6, 8]]);
-  c.fill();
-  c.fillStyle = tone(coat.light, -0.15);
-  blob(c, [[20, 7.6], [22.8, 11.6], [22.4, 16], [17.8, 17.6], [15.4, 13]]);
-  c.fill();
-  c.fillStyle = "#1a1210";
-  dot(c, 20.8, 11.4, 1, 0.8);
-  dot(c, 11.6, -2.4, 1.5, 1.4);
-  c.fillStyle = "rgba(255,255,255,.8)";
-  dot(c, 12, -2.9, 0.45);
-  c.fillStyle = coat.dark;
-  blob(c, [[2, -7], [-7, -8], [-10, -3.4], [-3, -2]]);
-  c.fill();
-  horn(-1, "#e6d6b4");
-  c.strokeStyle = "#c2343c";
-  c.lineWidth = 1.1;
-  c.beginPath();
-  c.moveTo(3, -9);
-  c.lineTo(8, 9.6);
-  c.moveTo(18, 3.4);
-  c.lineTo(13.4, 12.6);
-  c.stroke();
-  c.restore();
-  c.restore();
-}
+// ---------- Буга, нохой ----------
 
 const DEER: Coat = { body: "#8d6343", dark: "#5c3d28", light: "#e5d3bb", legs: "#6d4a31", hoof: "#2b1f1a" };
 const REINDEER: Frame = { size: 0.8, front: [21, -44], hind: [-18, -46], fore: [12, 17, 14.5], back: [13, 18.5, 16.5], thick: 2.2, fetlock: 6.6 };

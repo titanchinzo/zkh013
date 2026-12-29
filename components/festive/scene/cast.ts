@@ -49,6 +49,15 @@ export const CAST = {
   officer: { build: "man", wear: "coat", skin: SKIN, hand: SKIN, main: "#2f4a3b", dark: "#1b2e24", trim: "#e9bf45", sash: "#e9bf45", legs: "#26392f", shoe: "#1c1a1a", hat: { kind: "officer", color: "#2f4a3b", trim: "#141414" }, hair: { kind: "short", color: BLACK }, medals: true },
   guard: { build: "man", wear: "armor", skin: SKIN, hand: "#ffffff", main: "#c22a34", dark: "#861722", trim: "#ffd34d", sash: "#ffd34d", hat: { kind: "duulga", color: "#b9c3d3", trim: "#ffd34d" } },
   warrior: { build: "man", wear: "armor", skin: TAN, hand: TAN, main: "#4d6288", dark: "#334463", trim: "#d9a63a", sash: "#a8322f", hat: { kind: "duulga", color: "#aab4c4", trim: "#e0a93a" } },
+  // Байлдаан: дээлтэй морин цэргүүд; дайсан — аль ч улсын тэмдэггүй, нүүрээ далдалсан
+  fighterBlue: { ...winter("man", "#2c67b8", "#1a4687", "#ffb347", "#6b4330", "#4b2d1f", TAN), hat: { kind: "peak", color: "#1c4e9c" }, strap: "#c08a4a" },
+  fighterRed: { ...winter("man", "#c0323b", "#8a1e28", "#ffd34d", "#6b4330", "#4b2d1f", SKIN), hat: { kind: "peak", color: "#a51c2c" }, strap: "#8a5a34" },
+  fighterGreen: { ...winter("youth", "#2f8a5f", "#1f6244", "#f0b43c", "#8a5a3e", "#643c27", SKIN), hat: { kind: "dome", color: "#1f6244" }, strap: "#8a5a34" },
+  fighterBrown: { ...winter("man", "#96632f", "#6b431c", "#3f9df0", "#efe6d8", "#c9b9a2", TAN, TAN), hat: { kind: "peak", color: "#7a4a22" }, strap: "#4b2d1f" },
+  foe: { build: "man", wear: "coat", skin: SKIN, hand: "#2c2c31", main: "#565a64", dark: "#383b44", trim: "#26282e", sash: "#2a2420", legs: "#454850", shoe: "#1d1b1b", hat: { kind: "cap", color: "#3c3f48", trim: "#17171a" }, hair: { kind: "short", color: BLACK }, mask: "#2d2e35" },
+  // Чингис хааны өдөр: алтан дуулгат жанжин, хар хуягт дайсан
+  general: { build: "man", wear: "armor", skin: TAN, hand: TAN, main: "#a3322c", dark: "#6f1c1e", trim: "#ffd34d", sash: "#ffd34d", hat: { kind: "duulga", color: "#f0c04a", trim: "#fff1c4" }, hair: { kind: "short", color: BLACK } },
+  raider: { build: "man", wear: "armor", skin: SKIN, hand: "#2c2c31", main: "#43464f", dark: "#282a31", trim: "#7d828e", sash: "#26282e", hat: { kind: "duulga", color: "#5b606b", trim: "#8a8f9b" }, mask: "#2d2e35" },
   // Наадам
   wrestlerRed: { build: "wrestler", wear: "wrestler", skin: "#dfa377", hand: "#dfa377", main: "#d8323c", dark: "#a71f2a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#c92f3e" }, hair: { kind: "short", color: BLACK } },
   wrestlerBlue: { build: "wrestler", wear: "wrestler", skin: "#d5976b", hand: "#d5976b", main: "#2a6fd0", dark: "#1c4f9a", trim: "#ffd34d", sash: "", hat: { kind: "toorts", color: "#2f5fb0" }, hair: { kind: "short", color: BLACK } },

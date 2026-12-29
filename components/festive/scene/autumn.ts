@@ -1,14 +1,13 @@
-import { drawEagle, drawOx, HORSES, orbit, STRIDE } from "@/components/festive/scene/animals";
 import { CAST } from "@/components/festive/scene/cast";
-import { bearing, blink, carry, fist, idle, mirror, play, rider, toward, walking, waving } from "@/components/festive/scene/moves";
-import { at, dot, fade, glow, line, loop, pulse, rand, shape, TAU, type Ctx } from "@/components/festive/scene/pen";
+import { blink, carry, fist, idle, mirror, play, toward, walking, waving } from "@/components/festive/scene/moves";
+import { at, dot, fade, glow, line, loop, pulse, rand, shape, type Ctx } from "@/components/festive/scene/pen";
 import { drawForearm, grip, type Look, type Pose } from "@/components/festive/scene/people";
-import { banner, cloud, flag, ger, grass, leaf, note, pole, rays, steam, tree } from "@/components/festive/scene/props";
+import { cloud, flag, ger, leaf, note, pole, steam, tree } from "@/components/festive/scene/props";
 import { GROUND, K, meadow, mountains, person, sky, stream, type Scene } from "@/components/festive/scene/scene";
 import { offering } from "@/components/festive/scene/spring";
 import { bowl, silk } from "@/components/festive/scene/winter";
 
-// Намрын баярууд: Хичээлийн шинэ жил, Ахмадын өдөр, Чингис хааны өдөр.
+// Намрын баярууд: Хичээлийн шинэ жил, Ахмадын өдөр (Чингис хааны өдөр — khaan.ts).
 
 const SHADE = "rgba(70,40,10,.26)";
 const LEAF_COLORS = ["#f2b23c", "#ef8a3c", "#d8572a", "#e8cf4a"];
@@ -368,111 +367,4 @@ export const ahmad: Scene = {
     },
   ],
   front: falling,
-};
-
-// ================= Чингис хааны өдөр — сүлд тугтай дайчдын цуваа, үхэр хөллөсөн гэр тэрэг, бүргэд, алтан нар =================
-
-const MARCH = 34;
-/** Үхэр тэргэн дээрх гэр; go — явсан зай, хэмжээ нь хүмүүстэй адил нэгжтэй */
-function gerCart(c: Ctx, t: number, go: number) {
-  const pull = { kind: "walk" as const, phase: go / (STRIDE.walk * 0.94) };
-  c.fillStyle = "rgba(30,40,40,.26)";
-  dot(c, 0, 2, 96, 7);
-  dot(c, 166, 2, 78, 6);
-  // Цаад хоёр үхэр
-  for (const x of [126, 204]) at(c, x + 9, -7, 0.95, () => drawOx(c, { ...pull, phase: pull.phase + x * 0.013 + 0.3 }));
-  line(c, "#5b3a20", 4, [60, -26], [216, -48]);
-  ger(c, 0, -28, 138, false);
-  banner(c, -58, -30, 82, t, "#3a3338", "#1f1b1e");
-  line(c, "#a8262f", 1.1, [94, -96], [130, -66], [168, -58]);
-  person(c, CAST.warrior, 66, -30, 1, { ...idle(t, 4), turn: 0.8, arms: [[-0.05, -0.34, 0.6], [-0.05, -0.34, 0.6]], hold: [fist, fist] }, "rgba(0,0,0,0)");
-  c.fillStyle = fade(c, 0, -31, 0, -22, "#a8703f", "#6b4326");
-  c.beginPath();
-  c.roundRect(-84, -31, 166, 8, 2);
-  c.fill();
-  for (const x of [-56, 0, 56]) {
-    c.save();
-    c.translate(x, -17);
-    c.rotate(go / 17);
-    c.strokeStyle = "#4a2f1a";
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(0, 0, 16, 0, TAU);
-    c.stroke();
-    c.lineWidth = 2;
-    c.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI;
-      c.moveTo(Math.cos(a) * 16, Math.sin(a) * 16);
-      c.lineTo(-Math.cos(a) * 16, -Math.sin(a) * 16);
-    }
-    c.stroke();
-    c.fillStyle = "#d9a441";
-    dot(c, 0, 0, 3.6);
-    c.restore();
-  }
-  for (const x of [126, 204]) at(c, x, 0, 1, () => drawOx(c, { ...pull, phase: pull.phase + x * 0.013 }, x > 150 ? { body: "#8a6a4c", dark: "#5b4230", light: "#e6d3b4", legs: "#6f543c", hoof: "#2a2019" } : undefined));
-}
-
-const HOST: [Look, keyof typeof HORSES, "white" | "black" | null][] = [
-  [CAST.warrior, "black", "black"],
-  [CAST.warrior, "grey", "white"],
-  [CAST.warrior, "bay", null],
-  [CAST.warrior, "dun", "white"],
-  [CAST.warrior, "chestnut", null],
-];
-
-export const chinggisHaan: Scene = {
-  pose: 3,
-  sky: (c, w) => {
-    sky(c, w, "#0d2a66", "#2f5fb0", "#f5b95a");
-    const x = w * 0.5;
-    glow(c, x, 72, 70, "rgba(255,226,130,.95)", "rgba(255,190,80,0)");
-    c.fillStyle = "#ffe9a6";
-    dot(c, x, 72, 15);
-    cloud(c, w * 0.16, 28, 56, "#f7cf7a", "#d99c3a");
-    cloud(c, w * 0.88, 22, 48, "#f7cf7a", "#d99c3a");
-    // Бурхан Халдун
-    mountains(c, w, "#3f5c94", 48, 150, "#e8d9b0", 93, 17);
-    mountains(c, w, "#2f4a6e", 28, 100, undefined, 94, 5);
-  },
-  ground: (c, w, { card }) => {
-    if (!card) mountains(c, w, "rgba(63,92,148,.85)", 36, 150, "rgba(245,215,150,.8)", 94, 17);
-    meadow(c, w, "#8a7a3c", "#d6b356", "#a5833a");
-    for (let i = 0, x = 5; x < w; i++, x += 14 + rand(i) * 18) grass(c, x, 107 + rand(i + 2) * 9, 7, i % 2 ? "#b08a34" : "#8f7a2e");
-  },
-  acts: [],
-  back: (c, w, t, { card }) => {
-    if (card) rays(c, w * 0.5, 72, 110, 18, "255,214,110", t * 0.07);
-    for (let i = 0; i < 1 + Math.floor(w / 700); i++) {
-      const [x, y, right] = orbit(t, w * (0.35 + i * 0.4), 21, Math.min(150, w * 0.28), 6, 20 + i * 3, i * 0.4);
-      at(c, x, y, 0.44, () => drawEagle(c, t + i), !right);
-    }
-  },
-  front: (c, w, t) => {
-    const go = t * MARCH;
-    // Нэг л бүлэг багтах өргөн туузны хоосон зайг манлайн гурван морьтон дүүргэнэ (stream)
-    const van = w > 720 && w < 1122 ? HOST.slice(1, 4) : [];
-    const items: [number, (x: number) => void][] = [...HOST, ...van].map(([look, coat, carried], i) => [
-      i < HOST.length ? 560 - i * 62 : 410 + w / 2 + (HOST.length + 1 - i) * 62,
-      (x) => {
-        const near = i % 2;
-        const k = near ? 0.62 : 0.56;
-        at(c, x, GROUND + (near ? 11 : 3), k, () => {
-          c.fillStyle = "rgba(30,40,40,.26)";
-          dot(c, 0, 1, 48, 5.4);
-          const standard = (hx: number, hy: number) => {
-            line(c, "#8a5a34", 2.6, [hx - 2, hy + 38], [hx + 1, hy - 4]);
-            banner(c, hx + 1, hy - 2, 58, t + i, ...(carried === "black" ? (["#3a3338", "#1f1b1e"] as const) : []));
-          };
-          rider(c, look, coat, { phase: go / (STRIDE.walk * k) + i * 0.29, kind: "walk" }, { ...(carried ? bearing(t, i, standard) : {}), look: Math.sin(t * 0.6 + i) * 0.1, blink: blink(t, i) });
-        });
-      },
-    ]);
-    // Цаад эгнээ нь түрүүлж зурагдана
-    const far = items.filter((_, i) => i % 2 === 0);
-    items.splice(0, items.length, ...far, ...items.filter((item) => !far.includes(item)));
-    items.push([92, (x) => at(c, x, GROUND + 8, 0.56, () => gerCart(c, t, go / 0.56))]);
-    stream(w, t, MARCH, items, 640, 130);
-  },
 };

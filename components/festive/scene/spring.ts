@@ -1,13 +1,13 @@
 import { drawButterfly, drawDog, drawDove, orbit } from "@/components/festive/scene/animals";
 import { CAST } from "@/components/festive/scene/cast";
-import { blend, blink, carry, cheering, fist, hop, idle, mirror, play, SALUTE, stride, toward, waving } from "@/components/festive/scene/moves";
-import { at, clamp, dot, during, fade, glow, heart, line, loop, mix, pulse, rand, shape, tone, type Ctx } from "@/components/festive/scene/pen";
+import { blend, blink, carry, fist, idle, mirror, play, SALUTE, toward, waving } from "@/components/festive/scene/moves";
+import { at, clamp, dot, during, glow, heart, line, loop, mix, pulse, rand, type Ctx } from "@/components/festive/scene/pen";
 import { grip, type Look, type Pose } from "@/components/festive/scene/people";
-import { blossom, bouquet, cloud, flag, ger, grass, handFlag, smoke, teddy, tree, tulip } from "@/components/festive/scene/props";
-import { GROUND, HEIGHT, K, meadow, mountains, person, ridge, sky, stream, type Scene } from "@/components/festive/scene/scene";
-import type { Arm, Foot } from "@/components/festive/scene/skeleton";
+import { blossom, bouquet, cloud, ger, grass, smoke, teddy, tree, tulip } from "@/components/festive/scene/props";
+import { GROUND, HEIGHT, K, meadow, mountains, person, ridge, sky, type Scene } from "@/components/festive/scene/scene";
+import type { Foot } from "@/components/festive/scene/skeleton";
 
-// Хаврын баярууд: Эмэгтэйчүүдийн баяр, Монгол цэргийн өдөр, Гэр бүлийн өдөр.
+// Хаврын баярууд: Эмэгтэйчүүдийн баяр, Гэр бүлийн өдөр (Монгол цэргийн өдөр — army.ts).
 
 const SHADE = "rgba(30,40,70,.22)";
 
@@ -76,7 +76,6 @@ export const offering = (child: Look, adult: Look, shift = 0) => (c: Ctx, time: 
   person(c, adult, xb, y, K, mirror(mom), SHADE);
   hearts(c, 0, 40, time + 1, 3, love);
 };
-const HERO: Look = { ...CAST.toddler, main: "#4f8fd6", dark: "#3067a6" };
 
 export const martiin8: Scene = {
   pose: 5,
@@ -147,202 +146,6 @@ export const martiin8: Scene = {
       const [x, y, right] = orbit(t, w * (0.18 + rand(i + 2) * 0.66), i % 2 ? 94 : 18, 34 + rand(i + 7) * 30, i % 2 ? 8 : 9, 9 + rand(i + 3) * 5, rand(i + 1));
       at(c, x, y, 0.46, () => drawButterfly(c, t + i, ["#ffb13c", "#6fb7ff", "#c78bff", "#ff7fae"][i % 4], "#fff3c4"), right);
     }
-  },
-};
-
-// ================= Монгол цэргийн өдөр — ёслолын жагсаал, төрийн далбаа, хуягт машинууд, утаагаараа далбаа зурах онгоцууд =================
-
-const TYRES = [-53, -27, 14, 40];
-/** Найман дугуйт хуягт тээвэрлэгч: (0, 0) — дугуйнуудынх нь дундах газар, урт нь 150; go — явсан зай */
-function carrier(c: Ctx, t: number, go: number) {
-  c.fillStyle = "rgba(20,30,40,.3)";
-  dot(c, -4, 1, 78, 4.6);
-  c.save();
-  c.translate(0, Math.sin(t * 17) * 0.22 + Math.sin(t * 5) * 0.3);
-  // Хүмүүсийн цаанаас ёслох дарга: хагас бие нь онгорхой хаалганаас
-  at(c, 32, -4, 0.4, () => person(c, CAST.soldierTan, 0, 0, 1, { turn: 0.7, arms: [[0.1, -0.7, 0.4], null], hold: [null, null], blink: blink(t, 3) }, "rgba(0,0,0,0)"));
-  c.fillStyle = "#3c4529";
-  c.fillRect(25, -42.4, 13, 3);
-  // Цамхаг, их буу
-  line(c, "#39402a", 2.6, [22, -46], [44, -48.6]);
-  line(c, "#2b3120", 1.5, [44, -48.6], [66, -51]);
-  c.fillStyle = fade(c, 0, -53, 0, -38, "#8a9560", "#5c6740");
-  shape(c, "M-7 -39 L0 -50 Q2 -52.4 6 -52.4 L15 -52 Q19 -51.6 21 -48 L26 -39 Z");
-  c.fillStyle = "#4a5534";
-  shape(c, "M2 -52 L4 -55 L10 -55 L12 -52 Z");
-  // Их бие: дээд тал нь дотогшоо налуу, доод тал нь сүүдэрт
-  const hull = "M-72 -12 L-75 -24 L-70 -36 L-61 -40 L38 -40 L57 -33.4 L76 -24 L69 -13 L55 -9 L-70 -9 Z";
-  c.fillStyle = fade(c, 0, -40, 0, -24, "#8f9a66", "#75814f");
-  shape(c, hull);
-  c.save();
-  c.clip(new Path2D(hull));
-  for (const [x, y, rx, ry, turn, color] of [[-54, -33, 15, 6, 0.3, "#55633a"], [-20, -30, 16, 5, -0.3, "#a89468"], [12, -36, 17, 5, 0.2, "#55633a"], [46, -29, 13, 5, 0.4, "#a89468"], [-66, -18, 13, 6, 0, "#a89468"], [-6, -18, 18, 5, 0.2, "#55633a"], [36, -17, 14, 6, -0.3, "#55633a"], [62, -20, 9, 4, 0, "#a89468"]] as const) {
-    c.fillStyle = color;
-    dot(c, x, y, rx, ry, turn);
-  }
-  c.fillStyle = "rgba(28,34,20,.42)";
-  c.fillRect(-80, -23, 170, 16);
-  c.restore();
-  line(c, "rgba(235,240,205,.4)", 0.8, [-74, -24], [75, -24]);
-  line(c, "rgba(30,36,20,.5)", 0.7, [-61, -39.6], [-66, -24.6]);
-  // Хажуугийн хаалга, буудах нүх, шил, гэрэл
-  c.strokeStyle = "rgba(30,36,20,.6)";
-  c.lineWidth = 0.9;
-  c.strokeRect(-14, -37, 14, 24);
-  c.fillStyle = "#2f3622";
-  for (const x of [-50, -35, -7, 14]) dot(c, x, -31, 1.7);
-  shape(c, "M41 -37.4 L51 -34 L50 -30.4 L40 -33 Z", "#2b3a44");
-  shape(c, "M42.4 -36 L46 -34.8 L45 -32.4 L41.8 -33.2 Z", "#7f9fb0");
-  c.fillStyle = "#ffe9a8";
-  dot(c, 67, -25.6, 1.6, 2);
-  c.fillStyle = "#ffffff";
-  c.font = "900 9px Arial, sans-serif";
-  c.textAlign = "center";
-  c.textBaseline = "alphabetic";
-  c.fillText("013", -29, -27.4);
-  c.restore();
-  for (const x of TYRES) {
-    c.fillStyle = "#262b1c";
-    dot(c, x, -11.4, 12.4, 11.6);
-    c.fillStyle = "#17191a";
-    dot(c, x, -10, 10.2);
-    c.fillStyle = "#2e3231";
-    dot(c, x, -10, 8);
-    c.fillStyle = "#717d50";
-    dot(c, x, -10, 4.8);
-    c.fillStyle = "#3c4529";
-    for (let i = 0; i < 6; i++) {
-      const a = go / 10.2 + (i / 6) * Math.PI * 2;
-      dot(c, x + Math.cos(a) * 3.2, -10 + Math.sin(a) * 3.2, 0.75);
-    }
-  }
-  // Яндангийн утаа
-  for (let i = 0; i < 4; i++) {
-    const q = loop(t * 1.1 + i / 4, 1);
-    c.fillStyle = `rgba(120,125,130,${0.3 * (1 - q)})`;
-    dot(c, -74 - q * 20, -35 - q * 7, 2 + q * 5);
-  }
-}
-
-function jet(c: Ctx) {
-  c.fillStyle = "#8b97ab";
-  shape(c, "M-9 1 L-15 9 L-10 9 L4 2 Z");
-  c.fillStyle = "#c3ccdb";
-  shape(c, "M22 0 Q12 -4 -4 -3.4 L-15 -3 L-19 -11 L-23 -11 L-21 -1 L-22 2 L-6 3 Q12 3.4 22 0 Z");
-  shape(c, "M4 0 L-10 13 L-15 13 L-8 0 Z", "#a7b2c6");
-  c.fillStyle = "#4a8fd6";
-  dot(c, 9, -2.2, 3.8, 1.5, 0.12);
-}
-
-// Ёслолын алхаа: бүгд нэг хөлөөр, секундэд хоёр алхам
-const STEP = 31;
-const parade = (look: Look, k: number, t: number, i: number): Pose => {
-  const s = Math.cos(t * Math.PI * 2);
-  // Урагш гарсан гар бүсний түвшинд нугарч, хойших нь шулуун
-  const arm = (q: number): Arm => [mix(0.07, -0.18, q), mix(-0.9, -0.44, q), mix(-0.36, 0.44, q)];
-  return { turn: 0.86, walk: t, pace: STEP / stride(look, k), march: true, arms: [arm(0.5 - s / 2), arm(0.5 + s / 2)], nod: -0.05, blink: blink(t, i) };
-};
-
-/** Аавынхаа мөрөн дээр суусан хүүхэд: (x, y) — аавын хөл */
-function shoulders(c: Ctx, dad: Look, kid: Look, x: number, y: number, k: number, p: Pose, q: Pose) {
-  const top = y - 81 * k;
-  const seat = 22;
-  person(c, kid, x, top + seat * k, k, { ...q, seat, feet: [[0.12, 0.1, 0], [0.12, 0.1, 0]] }, "rgba(0,0,0,0)");
-  person(c, dad, x, y, k, p, SHADE);
-  // Хүүхдийн хөл аавын цээжин дээгүүр унжина, аав нь шагайнаас нь барина
-  at(c, x, top, k, () => {
-    for (const s of [-1, 1]) {
-      line(c, kid.legs ?? kid.dark, 6.6, [s * 4.6, 3], [s * 5.8, 9], [s * 6.2, 18]);
-      line(c, tone(kid.legs ?? kid.dark, -0.2), 1, [s * 4, 6], [s * 4.4, 17]);
-      c.fillStyle = kid.shoe ?? "#ffffff";
-      dot(c, s * 6.6, 23.4, 3.2, 3.8);
-      line(c, dad.skin, 4.4, [s * 8.4, 18.6], [s * 5, 19.4]);
-    }
-  });
-}
-
-export const tsergiinOdor: Scene = {
-  pose: 5.4,
-  sky: (c, w) => {
-    sky(c, w, "#2a6fc4", "#86bdf0", "#fdeecb");
-    cloud(c, w * 0.8, 30, 48, "#ffffff", "#dcebfb");
-    mountains(c, w, "#6f94c4", 40, 120, "#f4f9ff", 92, 6);
-    mountains(c, w, "#56805f", 22, 90, undefined, 93, 9);
-  },
-  ground: (c, w, { card }) => {
-    if (!card) mountains(c, w, "rgba(86,120,150,.7)", 26, 110, "rgba(255,255,255,.85)", 93, 9);
-    // Жагсаалын талбай
-    c.fillStyle = fade(c, 0, 90, 0, 120, "#9aa4b3", "#6b7585");
-    c.fillRect(0, 88, w, 33);
-    for (const [y, color] of [[86.4, "#da2031"], [87.4, "#1d6fc0"], [88.4, "#da2031"]] as const) {
-      c.fillStyle = color;
-      c.fillRect(0, y, w, 1.1);
-    }
-    c.fillStyle = "rgba(255,255,255,.8)";
-    for (let x = 4; x < w; x += 30) c.fillRect(x, 103, 15, 1.2);
-  },
-  acts: [
-    // Захаас баяр хүргэх хүмүүс
-    {
-      w: 74,
-      rank: 1,
-      live: (c, t, { flag: image }) => {
-        const k = 0.44;
-        person(c, CAST.grandpa, -26, 92, k, { ...idle(t, 3), arms: [blend({ arms: [null, null] }, { arms: [SALUTE, null] }, pulse(loop(t, 7), 0.6, 5, 0.5)).arms![0], null], smile: true, open: "flat" }, SHADE);
-        shoulders(c, CAST.dad, HERO, -2, 92, k, { ...idle(t, 1), arms: [[0.02, 0.1, 0.34], [0.02, 0.1, 0.34]], smile: true }, { ...idle(t, 2), arms: [[0.4, 0.6 + Math.sin(t * 5) * 0.08, 0.2], waving(t, 2)], hold: [(x, y) => handFlag(c, image, x, y, t, 32), null], open: true, smile: true });
-        person(c, CAST.childPink, 22, 93, k, { ...idle(t, 4), ...hop(t, 0.95, 12), arms: cheering(t, 1), open: true, smile: true }, SHADE);
-      },
-    },
-    {
-      w: 70,
-      rank: 2,
-      live: (c, t, { flag: image }) => {
-        const k = 0.44;
-        person(c, CAST.lady, -23, 92, k, { ...idle(t, 5), arms: [null, waving(t)], open: true, smile: true }, SHADE);
-        person(c, CAST.boy, -1, 93, k, { ...idle(t, 6), ...hop(t + 0.4, 1.05, 11), arms: [[0.36, 0.72 + Math.sin(t * 6) * 0.06, 0.2], [0.3, 0.8, 0.1]], hold: [(x, y) => handFlag(c, image, x, y, t + 1, 34), null], open: true, smile: true }, SHADE);
-        person(c, CAST.woman, 22, 92, k, { ...idle(t, 7), turn: -0.2, arms: [waving(t, 2), null], open: true, smile: true }, SHADE);
-      },
-    },
-  ],
-  back: (c, w, t, { card }) => {
-    const k = loop(t + 1, 12) / 7;
-    if (k > 1.5) return;
-    const lead = mix(-60, w + 260, k);
-    [[0, 17, "218,32,49"], [-26, 8, "29,111,192"], [-26, 27, "218,32,49"]].forEach(([dx, y, color]) => {
-      const x = lead + (dx as number);
-      const trail = c.createLinearGradient(x - 200, 0, x - 12, 0);
-      trail.addColorStop(0, `rgba(${color},0)`);
-      trail.addColorStop(1, `rgba(${color},${card ? 0.85 : 0.75})`);
-      c.fillStyle = trail;
-      c.beginPath();
-      c.moveTo(x - 10, (y as number) - 0.8);
-      c.quadraticCurveTo(x - 90, (y as number) - 3.4 + Math.sin(t * 2) * 1.2, x - 200, (y as number) - 5);
-      c.lineTo(x - 200, (y as number) + 5);
-      c.quadraticCurveTo(x - 90, (y as number) + 3.4 + Math.sin(t * 2 + 1) * 1.2, x - 10, (y as number) + 0.8);
-      c.fill();
-      at(c, x, y as number, 0.5, () => jet(c));
-    });
-  },
-  front: (c, w, t, { flag: image }) => {
-    // Хуягт машинууд цаад зурвасаар
-    stream(w, t, 44, [0, 176].map((x) => [x, (px: number) => at(c, px, 100, 0.82, () => carrier(c, t + x, t * 54 + x))] as const), 460, 90);
-    const items: [number, (x: number) => void][] = [];
-    // Гурван эгнээ, дөрвөн баганаар
-    for (let row = 0; row < 3; row++)
-      for (let i = 0; i < 4; i++) {
-        const [look, k] = [(i + row) % 3 ? CAST.soldier : CAST.soldierTan, 0.6 + row * 0.03];
-        items.push([112 - i * 25 + row * 9, (x) => person(c, look, x, GROUND + 5 + row * 5, k, parade(look, k, t, i + row * 4), SHADE)]);
-      }
-    // Далбаа барьсан тэргүүн
-    const pole = (hx: number, hy: number) => {
-      line(c, "#e8c98a", 2.6, [hx - 3, hy + 30], [hx + 5, hy - 74]);
-      c.fillStyle = "#ffcf4a";
-      dot(c, hx + 5.2, hy - 76, 2.4);
-      flag(c, image, hx + 5, hy - 73, 74, t, -1);
-    };
-    const lead: Pose = { ...parade(CAST.guard, 0.66, t, 9), arms: [[-0.14, -0.2, 0.44], [-0.1, -0.46, 0.46]], hold: [pole, null] };
-    items.push([176, (x) => person(c, CAST.guard, x, GROUND + 11, 0.66, lead, SHADE)]);
-    stream(w, t, STEP, items, 300, 62);
   },
 };
 

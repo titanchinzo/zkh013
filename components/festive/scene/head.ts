@@ -619,6 +619,18 @@ function visor(c: Ctx, hd: Head, color: string, h: number, out: number) {
   c.fill();
 }
 
+/** Нүүрний доод хагасыг хаасан алчуур */
+function mask(c: Ctx, hd: Head, color: string) {
+  const [r, l] = rims(hd);
+  const row = (h: number, out: (az: number) => number) => Array.from({ length: 9 }, (_, i) => mix(r, l, i / 8)).map((az) => hd.p(az, h, out(az)));
+  c.beginPath();
+  curve(c, row(0.4, (az) => 0.02 + Math.max(0, Math.cos(az)) ** 8 * 0.09));
+  curve(c, row(-0.08, () => 0.03).reverse(), false);
+  c.closePath();
+  c.fillStyle = shade(c, hd, color, 0.2, -0.3);
+  c.fill();
+}
+
 // ---------- Өнгөлөн далдлалт ----------
 
 const patterns = new Map<string, HTMLCanvasElement>();
@@ -654,6 +666,7 @@ export function drawHead(c: Ctx, look: Look, b: Body, hd: Head, mood: Mood) {
   ears(c, hd, look, false);
   skin(c, hd, look.skin);
   if (hd.facing(0) > -0.35) face(c, hd, look, b, mood);
+  if (look.mask) mask(c, hd, look.mask);
   if (look.beard && hd.facing(0) > -0.2) beard(c, hd, look, b.build.stoop < 0.1);
   hair(c, hd, look, b);
   if (!look.hat || !FURRY.includes(look.hat.kind)) ears(c, hd, look, true);

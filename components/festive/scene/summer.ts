@@ -1,11 +1,11 @@
 import { drawEagle, orbit } from "@/components/festive/scene/animals";
+import { arrow, warBow } from "@/components/festive/scene/battle";
 import { CAST } from "@/components/festive/scene/cast";
-import { blend, blink, cheering, fist, hop, idle, mirror, play, toward, waving } from "@/components/festive/scene/moves";
+import { blend, blink, cheering, fist, gallop, hop, idle, mirror, play, toward, waving } from "@/components/festive/scene/moves";
 import { at, clamp, curve, dot, during, fade, line, loop, mix, poly, pulse, rand, TAU, type Ctx, type Pt } from "@/components/festive/scene/pen";
 import { grip, type Look, type Pose } from "@/components/festive/scene/people";
 import { balloon, banner, blossom, cloud, flag, ger, grass, note, pole, tree, twinkle } from "@/components/festive/scene/props";
 import { GROUND, HEIGHT, K, meadow, mountains, person, sky, stars, stream, type Scene } from "@/components/festive/scene/scene";
-import { gallop } from "@/components/festive/scene/winter";
 
 // Зуны баярууд: Эх үрсийн баяр, Наадам, Залуучуудын өдөр.
 
@@ -224,37 +224,6 @@ function targets(c: Ctx, k: number) {
     }
 }
 
-/** Эвэр нум: (x, y) — бариул, (nx, ny) — хөвчний онь; d — татсан хэмжээ */
-function warBow(c: Ctx, x: number, y: number, nx: number, ny: number, d: number) {
-  const tips = [-1, 1].map((s): Pt => [x - 11 - d * 7, y + s * (43 - d * 4)]);
-  c.strokeStyle = "#fff6e0";
-  c.lineWidth = 0.8;
-  c.beginPath();
-  c.moveTo(...tips[0]);
-  c.lineTo(nx, ny);
-  c.lineTo(...tips[1]);
-  c.stroke();
-  const half = (s: number): Pt[] => [[x, y], [x + 2.6, y + s * 10], [x + 1.6 - d * 2, y + s * 23], [x - 5 - d * 5, y + s * (34 - d * 2)], [x - 9 - d * 7, y + s * (39 - d * 3)], tips[s < 0 ? 0 : 1]];
-  for (const [color, width] of [["#5b2c18", 3.4], ["#a8562c", 2]] as const) {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.lineCap = "round";
-    c.beginPath();
-    curve(c, half(-1));
-    curve(c, half(1));
-    c.stroke();
-  }
-  line(c, "#ffd34d", 3.6, [x + 0.6, y - 4], [x + 0.6, y + 4]);
-}
-const arrow = (c: Ctx, x: number, y: number, long = 47) => {
-  line(c, "#e8c98a", 1.2, [x, y], [x + long, y]);
-  c.fillStyle = "#c22a34";
-  poly(c, [[x, y - 0.4], [x + 7, y - 0.4], [x + 4, y - 2.4], [x - 2, y - 2.4]]);
-  poly(c, [[x, y + 0.4], [x + 7, y + 0.4], [x + 4, y + 2.4], [x - 2, y + 2.4]]);
-  c.fillStyle = "#59636f";
-  poly(c, [[x + long, y - 1.8], [x + long + 5, y], [x + long, y + 1.8]]);
-};
-
 // Харваачийн үйлдэл: сумаа оньлож, нумаа өргөөд, татаж, тавина
 const NOCK: Pose = { turn: 0.3, look: 0.4, nod: 0.2, arms: [null, [0.62, -0.5, 0.36]], feet: [[0.12, 0, 0], [0.12, 0, 0]] };
 const RAISE: Pose = { ...NOCK, turn: 0.1, look: 0.72, nod: 0, arms: [null, [0.96, 0.03, 0.14]] };
@@ -296,7 +265,7 @@ const eagleDance = (c: Ctx, look: Look, x: number, t: number, i: number) => {
   person(c, look, x + Math.sin((k / 3.8) * TAU) * 4, GROUND + 2, 0.72, { ...play(k, DANCE), open: "flat", smile: k > 1.6 && k < 3.2, blink: blink(t, i) }, SHADE);
 };
 
-const JOCKEYS: [Look, Parameters<typeof gallop>[2]][] = [
+const JOCKEYS: [Look, Parameters<typeof gallop>[3]][] = [
   [CAST.jockeyRed, "bay"],
   [CAST.jockeyBlue, "grey"],
   [CAST.jockeyGreen, "chestnut"],
@@ -375,7 +344,7 @@ export const naadam: Scene = {
   },
   // Хурдан морьд араар нь өнгөрнө
   mid: (c, w, t) =>
-    stream(w, t, 76, JOCKEYS.map(([look, coat], i) => [i * 50 + rand(i) * 14, (x) => gallop(c, look, coat, x, 93 + (i % 3) * 1.6, 0.36, t * 76, i, undefined, "rgba(214,190,140,.8)")] as const), Math.max(560, w * 0.9), 40),
+    stream(w, t, 76, JOCKEYS.map(([look, coat], i) => [i * 50 + rand(i) * 14, (x) => gallop(c, `naadam${i}`, look, coat, x, 93 + (i % 3) * 1.6, 0.36, t * 76, i, { puff: "rgba(214,190,140,.8)" })] as const), Math.max(560, w * 0.9), 40),
 };
 
 // ================= Залуучуудын өдөр — шөнийн хот, гитарчин, бүжигчин, скейтборд, неон гэрэл =================

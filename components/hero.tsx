@@ -7,10 +7,11 @@ import { isUsableImageUrl } from "@/lib/images";
 import { toMgl } from "@/lib/mgl/convert";
 import { getTranslator, type Translate } from "@/lib/mgl/server";
 import { MglFrame } from "@/components/mgl/mgl-ornaments";
-import { festiveOn, festiveTime, snowGameOn } from "@/lib/festive";
+import { festiveOn, festiveTime, holidayName, snowGameOn } from "@/lib/festive";
 import { getFestiveSettings } from "@/lib/festive-settings";
+import { historyId } from "@/lib/holiday-history";
 import { FestiveIcon } from "@/components/festive/icon";
-import { FestiveScene } from "@/components/festive/scene";
+import { HistoryPill, LinkedScene, historyHref } from "@/components/festive/history";
 import { THEMES } from "@/components/festive/themes";
 import { SnowPill } from "@/components/snow/entry";
 import { cn } from "@/lib/utils";
@@ -69,11 +70,14 @@ export async function Hero({ odor }: { odor: string | null }) {
     slides = slides.map((slide, i) => (slide.newsTitle ? { ...slide, newsTitle: titles[i] } : slide));
   }
 
-  // Баярын хөдөлгөөнт зураг: том дэлгэцэнд доод ирмэгээр нь тууз, утсанд агуулгын дээр карт; Их дүйчин өдөр Бурхан багш
-  const card = festive && (
-    <FestiveScene
-      id={festive.id}
-      year={festive.year}
+  // Баярын хөдөлгөөнт зураг: том дэлгэцэнд доод ирмэгээр нь тууз, утсанд агуулгын дээр карт — түүхтэй баярт (lib/
+  // holiday-history.ts) дарахад түүх нь нээгдэнэ; Их дүйчин өдөр Бурхан багш
+  const story = historyId(festive?.id);
+  const storyHref = story && historyHref(story, odor);
+  const picture = festive && { id: festive.id, year: festive.year, href: storyHref, label: `${holidayName(festive.id)} — ${t("түүх")}` };
+  const card = picture && (
+    <LinkedScene
+      {...picture}
       kind="card"
       className="relative mx-auto h-44 w-full max-w-md rounded-2xl border border-white/25 shadow-lg shadow-black/50 md:hidden"
     />
@@ -109,7 +113,7 @@ export async function Hero({ odor }: { odor: string | null }) {
           <div className="absolute top-1/2 left-1/2 w-1/2 h-0.5 bg-gradient-to-r from-primary/50 to-transparent origin-left radar-sweep" />
         </div>
       </div>
-      {festive && <FestiveScene id={festive.id} year={festive.year} kind="strip" className="absolute inset-x-0 bottom-0 z-[26] h-(--scene) max-md:hidden" />}
+      {picture && <LinkedScene {...picture} kind="strip" className="absolute inset-x-0 bottom-0 z-[26] h-(--scene) max-md:hidden" />}
       {mgl ? (
         <MglHeroContent t={t} card={card} buddha={buddha} />
       ) : (
@@ -120,7 +124,8 @@ export async function Hero({ odor }: { odor: string | null }) {
           {buddha && <Buddha className="mx-auto max-md:hidden" />}
           {(greeting || game) && (
             <div className="mx-auto flex w-fit max-w-full flex-col gap-6 lg:flex-row lg:gap-3">
-              {greeting && (
+              {greeting && storyHref && <HistoryPill festive={festive} href={storyHref} />}
+              {greeting && !storyHref && (
                 <p
                   data-bayar="greeting"
                   className={cn(

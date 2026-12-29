@@ -1,5 +1,5 @@
-import { drawHorse, HORSES, type Gait } from "@/components/festive/scene/animals";
-import { clamp, line, loop, mix, type Ctx, type Pt } from "@/components/festive/scene/pen";
+import { drawHorse, HORSES, STRIDE, type Gait } from "@/components/festive/scene/animals";
+import { clamp, dot, line, loop, mix, replay, TAU, type Box, type Ctx, type Pt } from "@/components/festive/scene/pen";
 import { drawPerson, grip, type Hold, type Look, type Pose } from "@/components/festive/scene/people";
 import { BUILDS, REST, type Arm, type Foot, type Grab } from "@/components/festive/scene/skeleton";
 
@@ -88,7 +88,7 @@ export function carry(look: Look, p: Pose, draw: (x: number, y: number) => void)
 }
 
 /** Нэг эргэлт алхахад явах зай (k — зурах хэмжээ): алхааны үе = зай / энэ */
-export const stride = (look: Look, k: number, pace = 1) => {
+const stride = (look: Look, k: number, pace = 1) => {
   const { leg } = BUILDS[look.build];
   return ((leg[0] + leg[1]) * 0.62 * pace * k) / 0.6;
 };
@@ -118,5 +118,33 @@ export function rider(c: Ctx, look: Look, coat: keyof typeof HORSES, gait: Gait,
   });
 }
 
+/** Давхих морьтны хүрээ (хэмжсэн): сүүлний үзүүрээс хошуу хүртэл */
+const RIDER: Box = [-82, -136, 76, 8];
+/** Сэлэм, туг, сүлд өргөсөн морьтных */
+export const TALL: Box = [-82, -191, 76, 8];
+type Gallop = {
+  /** Барьсан зүйл, байрлал; q — давхилтын үе (0–2π): бүх хөдөлгөөн нь q-гээс л хамаарна (replay) */
+  pose?: (c: Ctx, q: number) => Pose;
+  /** Зэвсэг, туг нь энгийн хүрээнээс гардаг бол */
+  box?: Box;
+  puff?: string;
+};
+/** Давхиж яваа морьтон, туурайнаас нь бургих цас, тоос; id — морьтон бүрд өөр, go — явсан зай, i — хэдэн үеэр зөрөх */
+export function gallop(c: Ctx, id: string, look: Look, coat: keyof typeof HORSES, x: number, y: number, k: number, go: number, i: number, { pose, box = RIDER, puff = "rgba(255,255,255,.75)" }: Gallop = {}) {
+  const phase = go / (STRIDE.canter * k) + i * 0.37;
+  c.fillStyle = puff;
+  for (let j = 0; j < 6; j++) {
+    const q = loop(phase + j / 6, 1);
+    c.globalAlpha = 0.75 * (1 - q);
+    dot(c, x - k * (34 + q * 44 + (j % 2) * 12), y - k * q * 15, k * (2.6 + q * 7.4));
+  }
+  c.globalAlpha = 1;
+  replay(c, id, x, y, k, phase, box, (own, turn) => {
+    own.fillStyle = "rgba(40,60,110,.2)";
+    dot(own, 0, 1, 46, 5);
+    rider(own, look, coat, { phase: turn, kind: "canter" }, pose?.(own, turn * TAU));
+  });
+}
+
 /** Цаад гартаа туг, далбаа барьсан морьтны байрлал; draw — ишийг нь дагуулж зурна */
-export const bearing = (t: number, i: number, draw: (x: number, y: number) => void): Pose => ({ arms: [[-0.05, -0.36, 0.6], [0.12 + Math.sin(t * 3 + i) * 0.03, 0.02, 0.62]], hold: [null, draw] });
+export const bearing = (q: number, draw: (x: number, y: number) => void): Pose => ({ arms: [[-0.05, -0.36, 0.6], [0.12 + Math.sin(q) * 0.03, 0.02, 0.62]], hold: [null, draw] });

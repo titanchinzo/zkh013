@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { FestiveIcon } from "@/components/festive/icon";
-import { THEMES } from "@/components/festive/themes";
+import type { MouseEvent } from "react";
+import { FestivePill } from "@/components/festive/pill";
 import type { Festive } from "@/lib/festive";
 import { OPEN_SNOW } from "@/lib/in-app";
-import { cn } from "@/lib/utils";
 
 // Шинэ жил хүртэлх хоног — дарахад «Цасны тулаан» нээгдэнэ. Сайтын нүүр, аппын «Нүүр», компьютерийн аппын мэндчилгээнд.
 
@@ -27,43 +25,15 @@ export function SnowHop() {
 
 /** onPlay — апп дотор; үгүй бол href (сайт). Аппын «Сайт» (iframe) дотор бол апп өөрөө бүтэн дэлгэцээр нээнэ. */
 export function SnowPill({ game, href = "/togloom", onPlay }: { game: Festive; href?: string; onPlay?: () => void }) {
-  const props = {
-    "data-bayar": "play",
-    className: cn(
-      "mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border bg-gradient-to-r py-1 pl-3.5 pr-1.5 text-sm font-semibold text-white shadow-lg shadow-black/40 transition hover:brightness-125 active:scale-95",
-      THEMES[game.id].pillTone
-    ),
+  const inApp = (e: MouseEvent) => {
+    if (window.parent === window || !document.documentElement.hasAttribute("data-in-app")) return;
+    e.preventDefault();
+    window.parent.postMessage(OPEN_SNOW, window.location.origin);
   };
-  const content = (
+  const badge = (
     <>
-      {/* Нарийн утсанд нэг мөрөнд багтана */}
-      <span className="contents max-[400px]:hidden">
-        <FestiveIcon festive={game} />
-      </span>
-      <span className="min-w-0">{game.title}</span>
-      <span className="flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-extrabold text-[#17265c]">
-        <SnowHop /> Тоглох
-      </span>
+      <SnowHop /> Тоглох
     </>
   );
-  if (onPlay)
-    return (
-      <button type="button" onClick={onPlay} {...props}>
-        {content}
-      </button>
-    );
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      onClick={(e) => {
-        if (window.parent === window || !document.documentElement.hasAttribute("data-in-app")) return;
-        e.preventDefault();
-        window.parent.postMessage(OPEN_SNOW, window.location.origin);
-      }}
-      {...props}
-    >
-      {content}
-    </Link>
-  );
+  return <FestivePill festive={game} badge={badge} href={onPlay ? undefined : href} onClick={onPlay ?? inApp} data-bayar="play" />;
 }

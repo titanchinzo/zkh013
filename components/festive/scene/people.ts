@@ -33,6 +33,10 @@ export type Look = {
   /** Цэргийн өнгөлөн далдлалт */
   camo?: [string, string];
   medals?: boolean;
+  /** Цээжээр хөндлөн үүрсэн сумны оосор */
+  strap?: string;
+  /** Нүүрний доод хагасыг хаасан алчуур */
+  mask?: string;
 };
 
 /** Гартаа барьсан зүйлийг зурна: (x, y) — алганы төв, angle — шууны чиглэл (рад) */
@@ -616,6 +620,11 @@ export function drawPerson(c: Ctx, look: Look, p: Pose = {}) {
   else if (look.wear === "wrestler") wrestler(w);
   else shirt(w);
   if (look.bag && !away) bag(w, true);
+  if (look.strap) {
+    const across = [[0.95, 0.9], [0.84, 0.5], [0.66, 0], [0.48, -0.5], [0.32, -0.95], [0.24, -1.3]] as const;
+    trace(w, across, w.grow + 0.5, tone(look.strap, -0.35), 3.2);
+    trace(w, across, w.grow + 0.6, look.strap, 2);
+  }
   if (look.wear !== "wrestler") {
     if (look.fur) fluff(c, Array.from({ length: 5 }, (_, i) => flat(spot({ ...b.ring(1), a: neck * 1.7, bf: neck * 1.7, bb: neck * 1.6 }, mix(-1.4, 1.4, i / 4) - b.yaw))), 4.6 * Math.max(0.75, limb), look.fur, look.furDark!);
     else if (look.wear !== "shirt") collar(w, neck, look.main);

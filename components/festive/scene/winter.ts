@@ -1,7 +1,8 @@
 import { lunarYearEmoji } from "@/lib/festive";
-import { drawDeer, drawDove, drawEagle, HORSES, orbit, STRIDE } from "@/components/festive/scene/animals";
+import { drawDeer, drawDove, drawEagle, HORSES, orbit } from "@/components/festive/scene/animals";
+import { barrage, battery, bout, DUEL, duel, foes, sabre, shooter, SNOW } from "@/components/festive/scene/battle";
 import { CAST } from "@/components/festive/scene/cast";
-import { bearing, blink, carry, cheering, idle, mirror, play, rider, waving } from "@/components/festive/scene/moves";
+import { bearing, blink, carry, cheering, gallop, idle, mirror, play, TALL, waving } from "@/components/festive/scene/moves";
 import { at, dot, during, fade, glow, line, loop, mix, poly, pulse, rand, shape, star, type Ctx, type Pt } from "@/components/festive/scene/pen";
 import { grip, type Look, type Pose } from "@/components/festive/scene/people";
 import { drawTreeLights, flag, ger, gift, handFlag, newYearTree, pine, pole, rays, smoke, snowman, steam, twinkle } from "@/components/festive/scene/props";
@@ -170,36 +171,18 @@ export const shineJil: Scene = {
   },
 };
 
-// ================= Тусгаар тогтнолын өдөр — далбаатай морьтнууд цасан дундуур давхина, шонхор =================
+// ================= Тусгаар тогтнолын өдөр — морин цэргийн тулаан: сэлэмдэх морьтнууд, буучид, их буу, далбаатай довтолгоо =================
 
-const RIDERS: [Look, keyof typeof HORSES][] = [
-  [CAST.manWinter, "grey"],
-  [CAST.womanWinter, "bay"],
-  [CAST.grandpaWinter, "dun"],
-  [CAST.boyWinter, "black"],
-  [CAST.manWinter, "chestnut"],
-  [CAST.girlWinter, "bay"],
+const CHARGE: [Look, keyof typeof HORSES][] = [
+  [CAST.fighterRed, "bay"],
+  [CAST.fighterBlue, "grey"],
+  [CAST.fighterGreen, "chestnut"],
+  [CAST.fighterBrown, "dun"],
+  [CAST.fighterRed, "black"],
 ];
 
-/** Давхиж яваа морьтон, туурайнаас нь бургих цас, тоос; go — явсан зай */
-export function gallop(c: Ctx, look: Look, coat: keyof typeof HORSES, x: number, y: number, k: number, go: number, i: number, pose: Pose = {}, puff = "rgba(255,255,255,.75)") {
-  const phase = go / (STRIDE.canter * k) + i * 0.37;
-  c.fillStyle = puff;
-  for (let j = 0; j < 6; j++) {
-    const q = loop(phase + j / 6, 1);
-    c.globalAlpha = 0.75 * (1 - q);
-    dot(c, x - k * (34 + q * 44 + (j % 2) * 12), y - k * q * 15, k * (2.6 + q * 7.4));
-  }
-  c.globalAlpha = 1;
-  at(c, x, y, k, () => {
-    c.fillStyle = "rgba(40,60,110,.2)";
-    dot(c, 0, 1, 46, 5);
-    rider(c, look, coat, { phase, kind: "canter" }, pose);
-  });
-}
-
 export const tusgaarTogtnol: Scene = {
-  pose: 3.2,
+  pose: 0.74,
   sky: (c, w) => {
     sky(c, w, "#16407f", "#4f8fd0", "#f7d7b0");
     glow(c, w * 0.2, 80, 60, "rgba(255,226,150,.85)", "rgba(255,226,150,0)");
@@ -210,11 +193,12 @@ export const tusgaarTogtnol: Scene = {
     if (!card) mountains(c, w, "rgba(126,160,210,.75)", 34, 110, "rgba(255,255,255,.9)", 95, 5);
     snowfield(c, w);
   },
+  // Манайхан зүүн, дайсан баруун талд
   acts: [
     // Овоо, хөх хадаг
     {
       w: 80,
-      rank: 1,
+      rank: 6,
       still: (c) => {
         c.fillStyle = SNOW_SHADE;
         dot(c, 3, GROUND - 5, 32, 5);
@@ -239,26 +223,45 @@ export const tusgaarTogtnol: Scene = {
         }
       },
     },
-  ],
-  front: (c, w, t, { flag: image }) => {
-    const speed = 98;
-    const items = RIDERS.map(([look, coat], i) => [
-      i * 104 + (i % 2) * 16,
-      (x: number) => {
-        const k = i % 2 ? 0.62 : 0.56;
-        const pose = i % 2 ? {} : bearing(t, i, (hx, hy) => {
-          line(c, "#c9a25e", 2.4, [hx - 2, hy + 34], [hx + 3, hy - 50]);
-          flag(c, image, hx + 3, hy - 50, 60, t + i, -1);
-        });
-        gallop(c, look, coat, x, GROUND + (i % 2 ? 9 : 1), k, t * speed, i, { ...pose, smile: i % 3 !== 1, blink: blink(t, i) });
+    { w: 96, rank: 4, live: battery(CAST.fighterBrown, CAST.fighterGreen) },
+    { w: 66, rank: 5, live: bout(CAST.fighterRed, CAST.foe) },
+    {
+      w: 58,
+      rank: 2,
+      live: (c, t) => {
+        // Дэргэд нь морьтон сэлмээ өргөж баярлах үед (5–7 с) буудахгүй
+        shooter(c, CAST.fighterRed, -13, GROUND - 2, K, t, { every: DUEL, shots: [0.9, 3.1, 7.6] });
+        shooter(c, CAST.fighterBrown, 4, GROUND + 4, K, t, { kneel: true, every: DUEL, shots: [0.3, 2.4, 4.4, 8.2] });
       },
-    ] as const);
-    // Цаад эгнээ нь түрүүлж зурагдана
-    stream(w, t, speed, [...items.filter((_, i) => i % 2 === 0), ...items.filter((_, i) => i % 2)], RIDERS.length * 104, 66);
-  },
+    },
+    { w: 100, rank: 1, live: duel(CAST.fighterBlue, "grey", CAST.foe, "black") },
+    { w: 56, rank: 3, live: foes(CAST.foe) },
+    { w: 100, rank: 7, live: duel(CAST.fighterBrown, "dun", CAST.foe, "bay", 0.55, SNOW, 4) },
+  ],
   back: (c, w, t) => {
     const [x, y, right] = orbit(t, w * 0.5, 20, w * 0.32, 5, 19);
     at(c, x, y, 0.42, () => drawEagle(c, t, "#8a94ab", "#4a5470", "#eef2fa"), !right);
+  },
+  // Цаана нь далбаатай морин цэрэг дайсныг хөөнө
+  mid: (c, w, t, { flag: image }) => {
+    barrage(c, w, t);
+    const speed = 74;
+    const k = 0.4;
+    const riders = CHARGE.map(([look, coat], i) => [
+      i * 40 + (i % 2) * 9,
+      (x: number) => {
+        const pose = (own: Ctx, q: number): Pose => i % 2 ? bearing(q, (hx, hy) => {
+          line(own, "#c9a25e", 2.4, [hx - 2, hy + 34], [hx + 3, hy - 50]);
+          flag(own, image, hx + 3, hy - 50, 64, q / 5, -1);
+        }) : { arms: [[0.2, 0.86 + Math.sin(q) * 0.06, 0.2], [-0.05, -0.36, 0.6]], hold: [(hx, hy) => sabre(own, hx, hy, -1.2 + Math.sin(q) * 0.24), null], shout: true };
+        gallop(c, `tug${i}${image ? "" : "?"}`, look, coat, x, 94 + (i % 2) * 2, k, t * speed, i, { pose, box: TALL });
+      },
+    ] as const);
+    const chased = [0, 1].map((i) => [
+      CHARGE.length * 40 + 74 + i * 42,
+      (x: number) => gallop(c, `foe${i}`, CAST.foe, i ? "bay" : "black", x, 93 + i * 2, k, t * speed, i + 7, { pose: () => ({ bow: 0.44, nod: -0.24 }) }),
+    ] as const);
+    stream(w, t, speed, [...riders, ...chased], 400, 60);
   },
 };
 

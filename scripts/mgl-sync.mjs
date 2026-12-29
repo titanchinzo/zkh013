@@ -18,11 +18,11 @@ const DICTIONARY_FILE = path.join(ROOT, "lib/mgl/dictionary.json");
 const SCAN_DIRS = ["app", "components", "lib"];
 const SKIP_DIRS = ["app/admin", "app/api", "app/sign-in", "app/sign-up"];
 // Эдгээр файлын бүх кирилл бичвэр сайтад харагддаг өгөгдөл тул бүгдийг хөрвүүлнэ
-const DATA_FILES = ["lib/unit-history.ts", "lib/site.ts", "lib/contact.ts", "lib/training-categories.ts"];
+const DATA_FILES = ["lib/unit-history.ts", "lib/holiday-history.ts", "lib/site.ts", "lib/contact.ts", "lib/training-categories.ts"];
 
 const KIMO = "https://kimo.mngl.net/pub/convert";
 const BATCH_LINES = 40;
-const BATCH_CHARS = 4000;
+const BATCH_CHARS = 900; // Kimo нэг хүсэлтэд 1000 орчим тэмдэгт авна (урт бол 400 «text too long»)
 const PAUSE_MS = 3000; // Kimo олон хүсэлтийг хязгаарладаг (429) тул завсарлана
 
 const hasCyrillic = (text) => /[А-Яа-яЁёӨөҮү]/.test(text);

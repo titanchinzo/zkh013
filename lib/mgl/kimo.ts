@@ -7,7 +7,7 @@ import "server-only";
 const ENDPOINT = "https://kimo.mngl.net/pub/convert";
 const REQUEST_TIMEOUT_MS = 20000;
 const BATCH_MAX_LINES = 12;
-const BATCH_MAX_CHARS = 1500;
+const BATCH_MAX_CHARS = 900; // нэг хүсэлтэд 1000 орчим тэмдэгт авна (урт бол 400 «text too long»)
 const PAUSE_MS = 300;
 
 class KimoBusyError extends Error {}
@@ -44,6 +44,19 @@ async function requestWithRetry(text: string) {
   }
 }
 
+/** Нэг хүсэлтэд багтахгүй урт мөрийг өгүүлбэрийн төгсгөлөөр (үгүй бол зайгаар) хэсэглэнэ */
+function pieces(line: string) {
+  const result: string[] = [];
+  let rest = line;
+  while (rest.length > BATCH_MAX_CHARS) {
+    const head = rest.slice(0, BATCH_MAX_CHARS);
+    const cut = Math.max(...[". ", "! ", "? "].map((end) => head.lastIndexOf(end) + 1)) || head.lastIndexOf(" ");
+    result.push(rest.slice(0, cut > 0 ? cut : BATCH_MAX_CHARS));
+    rest = rest.slice(cut > 0 ? cut : BATCH_MAX_CHARS).trimStart();
+  }
+  return rest ? [...result, rest] : result;
+}
+
 function batches(lines: string[]) {
   const result: string[][] = [];
   let current: string[] = [];
@@ -62,10 +75,18 @@ function batches(lines: string[]) {
 }
 
 /**
- * Мөрүүдийг (мөр бүр дотроо шинэ мөргүй) хөрвүүлнэ. Багцаар илгээж, хариуны мөрийн тоо таарахгүй
- * бол тухайн багцыг нэг нэгээр нь хөрвүүлнэ. deadline өнгөрвөл үлдсэнийг орхино.
+ * Мөрүүдийг (мөр бүр дотроо шинэ мөргүй) хөрвүүлнэ; урт мөрийг хэсэглэж хөрвүүлээд буцаан нийлүүлнэ.
+ * deadline өнгөрвөл үлдсэнийг орхино (хэсэг нь дутуу мөр орохгүй).
  */
 export async function kimoConvertLines(lines: string[], { deadline = Infinity } = {}) {
+  const split = new Map(lines.map((line) => [line, pieces(line)]));
+  const done = await convertShort([...new Set([...split.values()].flat())], deadline);
+  const whole = [...split].filter(([, parts]) => parts.every((part) => done.has(part)));
+  return new Map(whole.map(([line, parts]) => [line, parts.map((part) => done.get(part)).join(" ")]));
+}
+
+/** Багцаар илгээж, хариуны мөрийн тоо таарахгүй бол тухайн багцыг нэг нэгээр нь хөрвүүлнэ */
+async function convertShort(lines: string[], deadline: number) {
   const converted = new Map<string, string>();
   for (const batch of batches(lines)) {
     if (Date.now() > deadline) break;
