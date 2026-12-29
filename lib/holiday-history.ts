@@ -16,7 +16,7 @@ export type HolidayHistory = {
   sources: Source[];
 };
 
-const wiki = (page: string, label: string): Source => ({ label: `Wikipedia — ${label}`, url: `https://en.wikipedia.org/wiki/${page}` });
+const wiki = (page: string, label: string): Source => ({ site: "Wikipedia", label, url: `https://en.wikipedia.org/wiki/${page}` });
 
 const HOLIDAY_LAW: Source = { label: "Нийтээр тэмдэглэх баярын болон тэмдэглэлт өдрүүдийн тухай хууль", url: "https://legalinfo.mn/mn/detail/399" };
 const REVOLUTION_1921 = wiki("Mongolian_Revolution_of_1921", "1921 оны Ардын хувьсгал");

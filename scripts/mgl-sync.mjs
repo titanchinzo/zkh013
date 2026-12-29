@@ -10,6 +10,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { convertLines } from "../lib/mgl/batches.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DICTIONARY_FILE = path.join(ROOT, "lib/mgl/dictionary.json");
@@ -20,10 +21,8 @@ const SKIP_DIRS = ["app/admin", "app/api", "app/sign-in", "app/sign-up"];
 // Эдгээр файлын бүх кирилл бичвэр сайтад харагддаг өгөгдөл тул бүгдийг хөрвүүлнэ
 const DATA_FILES = ["lib/unit-history.ts", "lib/holiday-history.ts", "lib/site.ts", "lib/contact.ts", "lib/training-categories.ts"];
 
-const KIMO = "https://kimo.mngl.net/pub/convert";
-const BATCH_LINES = 40;
-const BATCH_CHARS = 900; // Kimo нэг хүсэлтэд 1000 орчим тэмдэгт авна (урт бол 400 «text too long»)
-const PAUSE_MS = 3000; // Kimo олон хүсэлтийг хязгаарладаг (429) тул завсарлана
+const KIMO = "https://kimo.mngl.net/pub/convert"; // хязгаар нь lib/mgl/batches.ts-д
+const PAUSE_MS = 3000; // ойр ойрхон хүсэлтийг ч хязгаарладаг (429) тул завсарлана
 
 const hasCyrillic = (text) => /[А-Яа-яЁёӨөҮү]/.test(text);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -108,9 +107,9 @@ function collect() {
   return [...strings].filter((text) => text.trim() !== "");
 }
 
-async function kimo(text) {
-  let lastError;
-  for (let attempt = 0; attempt < 5; attempt++) {
+/** Нэг хүсэлт; цагийн эрх дууссан, эсвэл сүлжээ тасарсан бол null — тэр хүртэл хөрвүүлснийг хадгална */
+async function send(text) {
+  for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(KIMO, {
         method: "POST",
@@ -123,63 +122,24 @@ async function kimo(text) {
         body: JSON.stringify({ text, direction: "to-mng" }),
         signal: AbortSignal.timeout(30000),
       });
-      if (res.status === 429) throw new Error("Kimo: хэт олон хүсэлт (429)");
+      const wait = Number(res.headers.get("retry-after")) || 0;
+      if (res.status === 429 && wait > 60) {
+        const open = new Date(Date.now() + wait * 1000).toLocaleTimeString("en-GB");
+        console.log(`Kimo: цагийн эрх дууслаа, ${open}-аас хойш дахин ажиллуулна уу.`);
+        return null;
+      }
       if (!res.ok) throw new Error(`Kimo HTTP ${res.status}`);
-      const data = await res.json();
+      const { result } = await res.json();
       await pause(PAUSE_MS);
-      return String(data.result ?? "");
+      return String(result ?? "");
     } catch (err) {
-      // Сүлжээний түр алдаа, 429 — хүлээгээд дахин оролдоно
-      lastError = err;
-      await pause(15000 * (attempt + 1));
+      // Түр алдаа — хүлээгээд дахин оролдоно
+      if (attempt === 3) {
+        console.error(err);
+        return null;
+      }
+      await pause(5000 * attempt);
     }
-  }
-  throw lastError;
-}
-
-/** Олон мөрийг нэг хүсэлтээр хөрвүүлнэ; хариуны мөрийн тоо таарахгүй бол нэг нэгээр нь */
-async function convertBatch(lines) {
-  const result = new Map();
-  const output = (await kimo(lines.join("\n"))).split("\n");
-  if (output.length === lines.length) {
-    lines.forEach((line, i) => result.set(line, output[i].trim()));
-  } else {
-    for (const line of lines) result.set(line, (await kimo(line)).replace(/\n/g, " ").trim());
-  }
-  return result;
-}
-
-/** Бичвэрүүдийг багцлан хөрвүүлж, багц бүрийн дараа onBatch-ээр хадгалуулна (тасарвал дахин эхлэхэд үргэлжилнэ) */
-async function convertTexts(texts, onBatch) {
-  const groups = [];
-  let group = [];
-  let lineCount = 0;
-  let size = 0;
-  for (const text of texts) {
-    const lines = text.split("\n").filter((line) => hasCyrillic(line));
-    if (group.length && (lineCount + lines.length > BATCH_LINES || size + text.length > BATCH_CHARS)) {
-      groups.push(group);
-      group = [];
-      lineCount = 0;
-      size = 0;
-    }
-    group.push(text);
-    lineCount += lines.length;
-    size += text.length;
-  }
-  if (group.length) groups.push(group);
-
-  for (const texts of groups) {
-    const lines = [...new Set(texts.flatMap((text) => text.split("\n")).filter((line) => hasCyrillic(line)))];
-    const converted = lines.length > 0 ? await convertBatch(lines) : new Map();
-    const entries = texts.map((text) => [
-      text,
-      text
-        .split("\n")
-        .map((line) => (hasCyrillic(line) ? (converted.get(line) ?? line) : line))
-        .join("\n"),
-    ]);
-    onBatch(entries);
   }
 }
 
@@ -200,24 +160,20 @@ async function main() {
     return;
   }
 
-  const save = () => {
-    const sorted = Object.fromEntries(Object.keys(dictionary).sort().map((key) => [key, dictionary[key]]));
-    writeFileSync(DICTIONARY_FILE, JSON.stringify(sorted, null, 2) + "\n");
-  };
-
+  // Бичвэр бүрийг мөрөөр нь хөрвүүлнэ. Бүгд амжаагүй бол дахин ажиллуулахад үлдсэнээс нь үргэлжилнэ.
+  const converted = await convertLines([...new Set(missing.flatMap((text) => text.split("\n")).filter(hasCyrillic))], send);
+  const ready = missing.filter((text) => text.split("\n").every((line) => !hasCyrillic(line) || converted.has(line)));
+  for (const text of ready) {
+    dictionary[text] = text
+      .split("\n")
+      .map((line) => converted.get(line) ?? line)
+      .join("\n");
+  }
   for (const key of unused) delete dictionary[key];
-  save();
-
-  // Бичвэр бүрийг мөрөөр нь хувааж хөрвүүлнэ (Kimo хоосон мөр, "…" дараах мөрийг нийлүүлдэг).
-  // Багц бүрийн дараа хадгалах тул сүлжээ тасарвал дахин ажиллуулахад үлдсэнээс нь үргэлжилнэ.
-  let added = 0;
-  await convertTexts(missing, (entries) => {
-    for (const [text, mgl] of entries) dictionary[text] = mgl;
-    added += entries.length;
-    save();
-    process.stdout.write(`\r  ${added}/${missing.length} хөрвүүлсэн`);
-  });
-  console.log(`\nХадгаллаа: ${Object.keys(dictionary).length} бичвэр (${added} шинэ, ${unused.length} хассан)`);
+  const sorted = Object.fromEntries(Object.keys(dictionary).sort().map((key) => [key, dictionary[key]]));
+  writeFileSync(DICTIONARY_FILE, JSON.stringify(sorted, null, 2) + "\n");
+  console.log(`Хадгаллаа: ${Object.keys(dictionary).length} бичвэр (${ready.length} шинэ, ${unused.length} хассан), дутуу ${missing.length - ready.length}`);
+  if (ready.length < missing.length) process.exit(1);
 }
 
 main().catch((err) => {

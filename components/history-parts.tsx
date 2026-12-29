@@ -73,6 +73,8 @@ export function Medal({ image, className, float }: { image: HistoryImage; classN
   );
 }
 
+const sourceName = ({ site, label }: Source) => (site ? `${site} — ${label}` : label);
+
 /** Эх сурвалжийн холбоосууд (vertical — монгол бичгийн горимд босоо жагсаалт) */
 export function Sources({ sources, label, vertical }: { sources: Source[]; label: string; vertical?: boolean }) {
   if (vertical) {
@@ -87,7 +89,7 @@ export function Sources({ sources, label, vertical }: { sources: Source[]; label
             rel="noopener noreferrer"
             className="mgl-v inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
           >
-            {source.label}
+            {sourceName(source)}
             <ExternalLink className="h-3 w-3" />
           </a>
         ))}
@@ -106,7 +108,7 @@ export function Sources({ sources, label, vertical }: { sources: Source[]; label
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
             >
-              {source.label}
+              {sourceName(source)}
               <ExternalLink className="h-3 w-3" />
             </a>
           </li>

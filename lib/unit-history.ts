@@ -9,7 +9,8 @@ import janchivDecree from "@/public/history/janchiv-decree.jpg";
 import orderMilitaryMerit from "@/public/history/order-military-merit.webp";
 import orderPolarStar from "@/public/history/order-polar-star.webp";
 
-export type Source = { label: string; url: string };
+/** site — монгол бичигт ч латинаараа үлдэх нэр */
+export type Source = { site?: string; label: string; url: string };
 
 export type HistoryImage = { src: StaticImageData; alt: string; note?: string };
 
