@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImagePlus, X } from "lucide-react";
+import { ConsentCheck } from "@/components/consent-check";
 import { Input, Textarea } from "@/components/ui/input";
 import { AHMAD_LIMITS, AHMAD_YEAR_MIN } from "@/lib/ahmad";
 import { todayUb } from "@/lib/hr";
@@ -21,6 +22,8 @@ export function AhmadComposer({ name }: { name: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Илгээсэн пост бүрийн дараа зөвшөөрлийн тэмдэглэгээг арилгана — пост бүрд шинээр зөвшөөрнө
+  const [posted, setPosted] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const latestYear = Number(todayUb().slice(0, 4));
 
@@ -61,8 +64,9 @@ export function AhmadComposer({ name }: { name: string }) {
 
   const uploading = photos.some((p) => !p.url && !p.error);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const consent = new FormData(e.currentTarget).get("consent");
     setError("");
     setNotice("");
     const images = photos.filter((p) => p.url).map((p) => p.url!);
@@ -74,7 +78,7 @@ export function AhmadComposer({ name }: { name: string }) {
     const res = await fetch("/api/ahmad", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, year: year || undefined, images }),
+      body: JSON.stringify({ text, year: year || undefined, images, consent }),
     }).catch(() => null);
     setSending(false);
     if (!res?.ok) {
@@ -85,6 +89,7 @@ export function AhmadComposer({ name }: { name: string }) {
     setText("");
     setYear("");
     setPhotos([]);
+    setPosted((n) => n + 1);
     setNotice("Илгээлээ. Хянагч зөвшөөрсний дараа бүгдэд харагдана.");
     router.refresh();
   }
@@ -125,6 +130,12 @@ export function AhmadComposer({ name }: { name: string }) {
           ))}
         </div>
       )}
+      <ConsentCheck key={posted}>
+        Нэр, дурсамж, зургийг минь сайтад нийтэд харуулахыг зөвшөөрч байна.{" "}
+        <a href="/privacy" target="_blank" className="text-primary underline">
+          Нууцлалын бодлого
+        </a>
+      </ConsentCheck>
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={fileInput}

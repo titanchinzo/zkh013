@@ -10,17 +10,34 @@ import { logActivity, nameOfUser, type Who } from "@/lib/activity-server";
 import { personnelLabel } from "@/lib/hr";
 import { dropDesktopDevices } from "@/lib/desktop-events";
 import { settleChat } from "@/lib/chat-delivery";
+import { WIPE_DEVICE, wipeClosedDevices } from "@/lib/device-wipe";
+
+type Stamp = { decidedBy: string; decidedAt: Date };
+
+/** Хүчингүй болгох өөрчлөлт: төлөв солигдохтой зэрэг төхөөрөмжийн мэдээлэл серверээс устна (lib/device-wipe.ts) */
+const revoked = (stamp: Stamp) => ({ $set: { status: "revoked", ...stamp }, $unset: WIPE_DEVICE });
 
 /**
- * Шүүлтэд тохирох төхөөрөмжүүдийг хүчингүй болгоно (мэдэгдэл нь ч зогсоно). Компьютерийн аппын мэдэгдлийн холболтыг
- * тасалж, тэдгээрийг хүлээж серверт үлдсэн чатын зурвас, файлыг (хариуны дараа) цэвэрлэнэ. Route handler-аас дуудна.
+ * Хүчингүй болгосны дараа: компьютерийн аппын мэдэгдлийн холболтыг тасална; хариуны дараа тэдгээрийг хүлээж серверт
+ * үлдсэн чатын зурвас, файлыг, мөн яг тэр агшинд өөрсдөө бичиж амжсан мэдээллийг нь цэвэрлэнэ.
  */
-export async function revokeDevices(filter: Record<string, unknown>, stamp: { decidedBy: string; decidedAt: Date }) {
+function afterRevoke(ids: string[]) {
+  dropDesktopDevices(ids);
+  after(async () => {
+    await settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err));
+    await wipeClosedDevices().catch((err) => console.error("[device] хүчингүй болсон төхөөрөмжийн мэдээллийг устгаж чадсангүй:", err));
+  });
+}
+
+/**
+ * Шүүлтэд тохирох төхөөрөмжүүдийг хүчингүй болгож, мэдээллийг нь устгана (мэдэгдэл, чат очихоо болино). Route
+ * handler-аас дуудна.
+ */
+export async function revokeDevices(filter: Record<string, unknown>, stamp: Stamp) {
   const ids = (await Device.find(filter).select("_id").lean<{ _id: unknown }[]>()).map((d) => String(d._id));
   if (!ids.length) return;
-  await Device.updateMany({ _id: { $in: ids } }, { $set: { status: "revoked", ...stamp }, $unset: { push: 1 } });
-  dropDesktopDevices(ids);
-  after(() => settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err)));
+  await Device.updateMany({ _id: { $in: ids } }, revoked(stamp));
+  afterRevoke(ids);
 }
 
 // Утасны хүсэлтийн шийдвэр (хүний нөөц, админ) — сайтын «Утасны бүртгэл» хуудас болон утсан дээрх апп хоёулаа ашиглана.
@@ -44,8 +61,8 @@ const fail = (status: number, error: string): DecisionResult => ({ ok: false, st
  * Утасны (компьютерийн) хүсэлтийг шийднэ.
  * - approve: personnelId — холбох алба хаагч, "new" бол хүсэлтэд бичсэн мэдээллээр шинээр бүртгэнэ. Хүн бүр нэг утас,
  *   нэг компьютертэй: тэр хүний өмнөх зөвшөөрөгдсөн ижил төрлийн төхөөрөмж хүчингүй болно.
- * - reject: хүсэлтийг татгалзана.
- * - revoke: гээсэн/солисон утас. signOut: true бол тэр хүнийг бүх төхөөрөмжөөс сайтаас гаргана.
+ * - reject: хүсэлтийг татгалзана. Мэдээлэл нь REJECTED_KEEP_DAYS хоногийн дараа устна (lib/device-wipe.ts).
+ * - revoke: гээсэн/солисон утас. Мэдээлэл нь тэр дороо устна. signOut: true бол тэр хүнийг бүх төхөөрөмжөөс сайтаас гаргана.
  * me — шийдэж буй хүн.
  */
 export async function decideDevice(id: string, decision: DeviceDecision, me: Who): Promise<DecisionResult> {
@@ -92,11 +109,13 @@ export async function decideDevice(id: string, decision: DeviceDecision, me: Who
     }
     await revokeDevices({ userId: device.userId, status: "approved", _id: { $ne: device._id }, ...kindFilter(device.kind) }, stamp);
     device.set({ status: "approved", ...stamp });
+    await device.save();
   } else {
-    device.set({ status: action === "reject" ? "rejected" : "revoked", ...stamp });
-    device.push = undefined;
+    // device нь өмнөх хэвээр (зөвхөн сан дээр өөрчилнө) — нэр, загвар нь доорх бүртгэлд хэрэгтэй
+    const change = action === "revoke" ? revoked(stamp) : { $set: { status: "rejected", ...stamp } };
+    const { matchedCount } = await Device.updateOne({ _id: device._id, status: device.status }, change);
+    if (!matchedCount) return fail(409, "Энэ хүсэлтийг аль хэдийн шийдсэн байна");
   }
-  await device.save();
   const linked = await Personnel.exists({ userId: device.userId });
   await logActivity(
     me,
@@ -106,10 +125,7 @@ export async function decideDevice(id: string, decision: DeviceDecision, me: Who
     device.label,
     action === "revoke" && decision.signOut === true && "Сайтаас бүх төхөөрөмж дээрээс нь гаргасан"
   );
-  if (action === "revoke") {
-    dropDesktopDevices([String(device._id)]);
-    after(() => settleChat().catch((err) => console.error("[chat] хүчингүй болсон төхөөрөмжийн чатыг цэвэрлэж чадсангүй:", err)));
-  }
+  if (action === "revoke") afterRevoke([String(device._id)]);
 
   if (action === "revoke" && decision.signOut === true) {
     const client = await clerkClient();

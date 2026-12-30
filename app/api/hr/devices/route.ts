@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Device from "@/lib/models/Device";
 import Personnel from "@/lib/models/Personnel";
 import { getCurrentRole } from "@/lib/auth-role";
+import { consentDates } from "@/lib/consent";
 import { isHrRole } from "@/lib/roles";
 import { listGroups } from "@/lib/personnel-groups";
 
@@ -27,10 +28,14 @@ export async function GET() {
   ]);
   const pinSet = new Set(pins.map((d) => String(d._id)));
 
-  // Алба хаагчтай холбогдсон утсанд хүсэлтэд бичсэн нэрийг биш, хүний нөөцийн бүртгэлийн (засагдсан) нэрийг харуулна
-  const linked = await Personnel.find({ userId: { $in: [...approved, ...history].map((d) => d.userId) } })
-    .select("rank name position userId")
-    .lean<{ rank: string; name: string; position: string; userId: string }[]>();
+  // Алба хаагчтай холбогдсон утсанд хүсэлтэд бичсэн нэрийг биш, хүний нөөцийн бүртгэлийн (засагдсан) нэрийг харуулна.
+  // Хүчингүй болсон төхөөрөмж дээр нэр, загвар үлддэггүй (lib/device-wipe.ts) — нэрийг нь зөвхөн эндээс мэднэ
+  const [linked, consents] = await Promise.all([
+    Personnel.find({ userId: { $in: [...approved, ...history].map((d) => d.userId) } })
+      .select("rank name position userId")
+      .lean<{ rank: string; name: string; position: string; userId: string }[]>(),
+    consentDates(approved.map((d) => d.userId)),
+  ]);
   const personOf = new Map(linked.map((p) => [p.userId, p]));
   const asPerson = <T extends { userId: string }>(d: T) => {
     const p = personOf.get(d.userId);
@@ -43,6 +48,8 @@ export async function GET() {
     // Компьютерийн түгжээ нь PIN (hash нь энд ирэхгүй) — тохируулсан эсэхийг setAt-аар биш, pinSet-ээр
     approved: approved.map(({ push, lock, ...d }) => ({
       ...asPerson(d),
+      // Нууцлалын бодлогын одоогийн хувилбарыг зөвшөөрсөн цаг (өгөөгүй бол null)
+      consentAt: consents.get(d.userId) ?? null,
       pushEnabled: Boolean(push?.endpoint),
       appLock: d.kind === "computer" ? pinSet.has(String(d._id)) : Boolean(lock),
     })),

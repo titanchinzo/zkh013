@@ -21,6 +21,7 @@ async function newsBadge(userId: string) {
 import DayRecord, { dutyIds } from "@/lib/models/DayRecord";
 import Personnel from "@/lib/models/Personnel";
 import { bypassState } from "@/lib/bypass";
+import { hasConsent } from "@/lib/consent";
 import { WEEK_DAYS, addDays, alertLevel, personnelLabel, todayUb, weekStart } from "@/lib/hr";
 import { getBypassNumbers } from "@/lib/settings";
 
@@ -32,8 +33,9 @@ export async function GET() {
   const device = await getApprovedDevice();
   if (!device) return NextResponse.json({ error: "Энэ утсыг хүний нөөц зөвшөөрөөгүй байна" }, { status: 403 });
 
-  const [{ badge: news, superAdmin }, training] = await Promise.all([
+  const [{ badge: news, superAdmin }, consent, training] = await Promise.all([
     newsBadge(device.userId),
+    hasConsent(device.userId),
     TrainingMaterial.findOne().sort({ createdAt: -1 }).select("createdAt").lean<{ createdAt: Date }>(),
   ]);
   const today = todayUb();
@@ -97,6 +99,8 @@ export async function GET() {
           canRegister: Boolean(person.canRegister),
         }
       : null,
+    // Нууцлалын бодлогын одоогийн хувилбарыг зөвшөөрсөн эсэх — үгүй бол «Нүүр» дээр асууна (юуг ч хаахгүй)
+    consent,
     pushEnabled: Boolean(device.push?.endpoint),
     // iPhone: яаралтай дуудлагыг дуугүй үед ч дуугардаг болгох заавар (аппад зөвхөн iPhone дээр харагдана)
     bypass: bypassNumbers.length

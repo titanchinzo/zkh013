@@ -26,6 +26,8 @@ export async function Contact() {
     namePlaceholder: t("Таны нэр"),
     subjectPlaceholder: t("Асуулт эсвэл санал"),
     messagePlaceholder: t("Таны мессеж..."),
+    consent: t("Нэр, холбоо барих мэдээллийг минь надад хариу өгөхөд ашиглахыг зөвшөөрч байна."),
+    privacy: t("Нууцлалын бодлого"),
     submit: t("Мессеж илгээх"),
     sending: t("Илгээж байна..."),
     sent: t("Мессеж амжилттай илгээгдлээ."),

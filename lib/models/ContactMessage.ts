@@ -12,6 +12,8 @@ const ContactMessageSchema = new Schema(
     read: { type: Boolean, default: false },
     // Илгээгчийн IP-ийн hash — нэг хүнээс ирэх зурвасын тоог хязгаарлахад
     sender: { type: String, default: "" },
+    // Илгээхдээ танилцаж зөвшөөрсөн нууцлалын бодлогын хувилбар (lib/privacy.ts); энэ алхам гарахаас өмнөхөд байхгүй
+    consent: { type: String },
   },
   { timestamps: true }
 );

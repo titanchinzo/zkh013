@@ -5,6 +5,7 @@ import { AHMAD_LIMITS, AHMAD_YEAR_MIN } from "@/lib/ahmad";
 import { ahmadViewer, isAhmadImageUrl, postLabel, toView, type PostDoc } from "@/lib/ahmad-server";
 import { logActivity } from "@/lib/activity-server";
 import { newsReviewerIds } from "@/lib/actor";
+import { PRIVACY_VERSION, consentError } from "@/lib/privacy";
 import { pushToDevices } from "@/lib/push";
 import { todayUb } from "@/lib/hr";
 
@@ -24,13 +25,15 @@ export async function GET() {
   });
 }
 
-/** body: { text, year?, images[] } — зураг нь /api/uploads-аар (ahmad-image) оруулсан файл */
+/** body: { text, year?, images[], consent } — зураг нь /api/uploads-аар (ahmad-image) оруулсан файл; consent — lib/privacy.ts */
 export async function POST(req: NextRequest) {
   const viewer = await ahmadViewer();
   if (!viewer) return NextResponse.json({ error: "Эхлээд нэвтэрнэ үү" }, { status: 401 });
   if (!viewer.canPost) return NextResponse.json({ error: "Пост бичихэд «Дурсамж» эрх хэрэгтэй" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
+  const refused = consentError(body?.consent);
+  if (refused) return NextResponse.json({ error: refused }, { status: 400 });
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const images: unknown[] = Array.isArray(body?.images) ? body.images : [];
   if (!text && images.length === 0) return NextResponse.json({ error: "Бичвэр эсвэл зураг оруулна уу" }, { status: 400 });
@@ -63,6 +66,7 @@ export async function POST(req: NextRequest) {
     text,
     year,
     images: [...new Set(images as string[])],
+    consent: PRIVACY_VERSION,
   });
 
   await logActivity(viewer.who, "ahmad.create", postLabel(post));

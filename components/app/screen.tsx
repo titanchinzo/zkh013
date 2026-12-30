@@ -3,12 +3,15 @@
 import { ArrowLeft } from "lucide-react";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
-/** Утсан дээрх аппын бүтэн дэлгэцийн цонх — буцах товчтой толгой, гүйдэг бие (мэдээ, хүний нөөцийн хэрэгсэл) */
-export function Screen({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
+/**
+ * Утсан дээрх аппын бүтэн дэлгэцийн цонх — буцах товчтой толгой, гүйдэг бие (мэдээ, хүний нөөцийн хэрэгсэл).
+ * rail — компьютерийн аппад зүүн талын цэс харагдаж байгаа эсэх (бүртгүүлээгүй үед байхгүй).
+ */
+export function Screen({ title, onBack, rail = true, children }: { title: string; onBack: () => void; rail?: boolean; children: React.ReactNode }) {
   useScrollLock();
   return (
     // Компьютерийн апп: зүүн цэсний (w-20) баруун талд, өргөн агуулгатай
-    <div className="fixed inset-0 z-50 flex flex-col bg-background desktop:left-20" role="dialog" aria-label={title}>
+    <div className={`fixed inset-0 z-50 flex flex-col bg-background ${rail ? "desktop:left-20" : ""}`} role="dialog" aria-label={title}>
       <header className="shrink-0 border-b border-border bg-background" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="mx-auto flex max-w-md items-center gap-2 px-2 py-2 desktop:max-w-3xl desktop:px-6">
           <button

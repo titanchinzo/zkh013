@@ -51,6 +51,8 @@ import { FestiveCap, FestiveCard, FestivePhoto, FestiveWelcome } from "@/compone
 import { FestiveGarland, FestiveSky } from "@/components/festive/decor";
 import { HolidayStory } from "@/components/festive/history";
 import { FestiveMusic } from "@/components/festive/music";
+import { ConsentCheck } from "@/components/consent-check";
+import { ConsentCard, PrivacyScreen } from "@/components/app/privacy";
 import { clearChatHistory } from "@/lib/chat-store";
 import { closeNotifications } from "@/lib/notifications";
 import type { Festive } from "@/lib/festive";
@@ -97,6 +99,8 @@ type Person = {
 };
 type Feed = {
   person: Person | null;
+  // Нууцлалын бодлогын одоогийн хувилбарыг зөвшөөрсөн эсэх
+  consent: boolean;
   pushEnabled: boolean;
   // Яаралтай үед залгах дугаар, iPhone-ы тохиргоо (хүний нөөц дугаараа оруулаагүй бол null)
   bypass?: BypassInfo | null;
@@ -178,6 +182,7 @@ export function AlertApp() {
   const game = useSnowGame();
   const snow = game && params.get("snow");
   const story = historyId(params.get("bayar"));
+  const privacy = params.get("privacy") === "1";
   const tab: Tab =
     chatWith || params.get("tab") === "chat"
       ? "chat"
@@ -280,6 +285,19 @@ export function AlertApp() {
     };
   }, [lockable, load]);
 
+  // «Нууцлалын бодлого» цонх — бүртгүүлэх маягтад бичсэн зүйл ард нь хэвээр үлдэнэ; утасны «Буцах» мөн хаана
+  const privacyPushed = useRef(false);
+  const openPrivacy = useCallback(() => {
+    privacyPushed.current = true;
+    window.history.pushState(null, "", "/app?privacy=1");
+  }, []);
+  const closePrivacy = useCallback(() => {
+    if (privacyPushed.current) {
+      privacyPushed.current = false;
+      window.history.back();
+    } else window.history.replaceState(null, "", "/app");
+  }, []);
+
   // Эхлээд тайлсан гэж тэмдэглэнэ — дараа нь серверийн төлөв ("open") ирэхэд түгжээний цонх дахин асуухгүй
   const onUnlocked = useCallback(async () => {
     setUnlocked(true);
@@ -348,6 +366,9 @@ export function AlertApp() {
           game={game}
           snow={snow}
           story={story}
+          privacy={privacy}
+          onPrivacy={openPrivacy}
+          onPrivacyClose={closePrivacy}
           sitePage={sitePage}
           ring={ring}
           apk={apk}
@@ -378,11 +399,13 @@ export function AlertApp() {
               computer={computer}
               profile={info.profile ?? null}
               selfApprove={info.selfApprove === true}
+              onPrivacy={openPrivacy}
               onSent={load}
             />
           ) : (
             <SignInPrompt computer={computer} />
           )}
+          {privacy && <PrivacyScreen onBack={closePrivacy} rail={false} />}
         </>
       )}
     </div>
@@ -438,12 +461,14 @@ function RequestForm({
   computer,
   profile,
   selfApprove,
+  onPrivacy,
   onSent,
 }: {
   direct: boolean;
   computer: boolean;
   profile: Profile | null;
   selfApprove: boolean;
+  onPrivacy: () => void;
   onSent: () => void;
 }) {
   const install = useInstall();
@@ -455,11 +480,11 @@ function RequestForm({
     e.preventDefault();
     setSending(true);
     setError("");
-    // Хүний нөөцөд бүртгэлтэй бол хоосон — сервер бүртгэлийнх нь мэдээллийг авна
+    // Хүний нөөцөд бүртгэлтэй бол зөвхөн зөвшөөрөл (consent) — сервер бүртгэлийнх нь мэдээллийг авна
     const res = await fetch("/api/app/device", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(profile ? {} : Object.fromEntries(new FormData(e.currentTarget))),
+      body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
     });
     setSending(false);
     if (!res.ok) {
@@ -506,6 +531,17 @@ function RequestForm({
         ) : (
           <ProfileFields />
         )}
+        <div className="space-y-3 rounded-md border border-border p-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Цол, нэр, утасны дугаар, и-мэйл, энэ {computer ? "компьютерийн" : "утасны"} мэдээллийг тань анги хадгалж, зарлан
+            мэдээлэл, манааны хуваарь, утасны жагсаалт, чатад ашиглана. Нэр, дугаарыг тань аппад бүртгэлтэй алба хаагчид
+            харна.{" "}
+            <button type="button" onClick={onPrivacy} className="text-primary underline">
+              Нууцлалын бодлого унших
+            </button>
+          </p>
+          <ConsentCheck>Нууцлалын бодлоготой танилцаж, мэдээллээ ингэж ашиглахыг зөвшөөрч байна.</ConsentCheck>
+        </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
         <button type="submit" disabled={sending} className={button}>
           {sending ? "Илгээж байна..." : direct ? "Бүртгэл үүсгэх" : selfApprove ? "Идэвхжүүлэх" : "Хүсэлт илгээх"}
@@ -804,6 +840,9 @@ function ApprovedView({
   game,
   snow,
   story,
+  privacy,
+  onPrivacy,
+  onPrivacyClose,
   sitePage,
   ring,
   apk,
@@ -825,6 +864,10 @@ function ApprovedView({
   snow: string | null;
   // Нээлттэй буй баярын түүх
   story: HistoryId | null;
+  // «Нууцлалын бодлого» нээлттэй
+  privacy: boolean;
+  onPrivacy: () => void;
+  onPrivacyClose: () => void;
   sitePage: string | null;
   // Улаан дохио ирэх бүрд нэмэгдэнэ
   ring: number;
@@ -936,7 +979,7 @@ function ApprovedView({
   const inboxShown = inbox && feed?.messages !== undefined;
   const activityShown = activity !== null && feed?.activity !== undefined;
   const overlay = Boolean(
-    chatWith || newsId || write || bus || route || snow || story || inboxShown || activityShown || (feed?.requests !== undefined && manage)
+    chatWith || newsId || write || bus || route || snow || story || privacy || inboxShown || activityShown || (feed?.requests !== undefined && manage)
   );
   const switchTab = (next: Tab) => {
     // Компьютерийн аппад цэс чат, мэдээ г.м нээлттэй үед ч харагдана — тэднийг хааж шилжинэ (буцах түүх хэрэггүй)
@@ -1083,6 +1126,11 @@ function ApprovedView({
   }
   const alarm = feed?.alerts.find((a) => a.rings && !a.acked);
 
+  function agreed() {
+    setFeed((f) => f && { ...f, consent: true });
+    onPrivacyClose();
+  }
+
   return (
     <>
       {alarm && <AlarmScreen key={`${alarm.id}-${ring}`} alert={alarm} onAck={ack} />}
@@ -1101,6 +1149,7 @@ function ApprovedView({
             onManage={openManage}
             onInbox={openInbox}
             onActivity={openActivity}
+            onPrivacy={onPrivacy}
             festive={{ onPlay: openSnow, onHistory: openStory, covered: festiveOpen }}
           />
         ) : (
@@ -1156,6 +1205,7 @@ function ApprovedView({
           <HolidayStory id={story} place="app" onOpen={openStory} />
         </Screen>
       )}
+      {privacy && <PrivacyScreen onBack={onPrivacyClose} onAgreed={feed?.consent === false ? agreed : undefined} />}
       {(desktop || !overlay) && <BottomNav
           tab={tab}
           unread={unread}
@@ -1289,8 +1339,9 @@ function BottomNav({
 }
 
 /**
- * «Нүүр»: утасны хүсэлт (хүний нөөц, админ), ирсэн зурвас (админ, хүний нөөц, нийтлэгч), үйлдлийн бүртгэл (супер админ),
- * миний бүртгэл, дараагийн манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь, хүн бүртгэх
+ * «Нүүр»: нууцлалын бодлогыг зөвшөөрөх (өгөөгүй бол), утасны хүсэлт (хүний нөөц, админ), ирсэн зурвас (админ, хүний нөөц,
+ * нийтлэгч), үйлдлийн бүртгэл (супер админ), миний бүртгэл, дараагийн манаа, мэдэгдэл, зарлан мэдээлэл, харуулын хуваарь,
+ * хүн бүртгэх
  */
 function HomeView({
   feed,
@@ -1302,6 +1353,7 @@ function HomeView({
   onManage,
   onInbox,
   onActivity,
+  onPrivacy,
   festive,
 }: {
   feed: Feed;
@@ -1313,10 +1365,12 @@ function HomeView({
   onManage: (view: ManageView) => void;
   onInbox: () => void;
   onActivity: () => void;
+  onPrivacy: () => void;
   festive: React.ComponentProps<typeof FestiveCard>;
 }) {
   return (
     <>
+      {feed.consent === false && <ConsentCard onOpen={onPrivacy} />}
       {/* Хүний нөөц, админд: шийдвэр хүлээж буй утасны хүсэлт — хамгийн дээр, дараа нь манаа томилох, зарлан мэдээлэх */}
       {feed.requests !== undefined && <DeviceRequests onCount={onRequests} onChange={onChange} />}
       {/* Админ, хүний нөөц, нийтлэгчид: сайтаар ирсэн зурвас */}
@@ -1386,6 +1440,12 @@ function HomeView({
       {feed.person?.canRegister && <RegistrarSection />}
 
       <FestivePhoto />
+
+      <p className="text-center">
+        <button onClick={onPrivacy} className="text-xs text-muted-foreground underline">
+          Нууцлалын бодлого
+        </button>
+      </p>
     </>
   );
 }

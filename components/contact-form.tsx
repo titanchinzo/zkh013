@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConsentCheck } from "@/components/consent-check";
 import { Input, Textarea } from "@/components/ui/input";
 import { CONTACT_LIMITS, contactPhone } from "@/lib/contact";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,8 @@ export type ContactLabels = {
   namePlaceholder: string;
   subjectPlaceholder: string;
   messagePlaceholder: string;
+  consent: string;
+  privacy: string;
   submit: string;
   sending: string;
   sent: string;
@@ -23,6 +26,8 @@ export type ContactLabels = {
 /** Холбоо барих форм (MGL горимд шошго нь талбарынхаа зүүн талд босоо) */
 export function ContactForm({ labels, vertical }: { labels: ContactLabels; vertical?: boolean }) {
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  // Серверийн хэлсэн шалтгаан (хэт олон зурвас, шинэчлэгдсэн нууцлалын бодлого г.м) — зөвхөн кирилл горимд
+  const [reason, setReason] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -36,8 +41,10 @@ export function ContactForm({ labels, vertical }: { labels: ContactLabels; verti
         body: JSON.stringify(Object.fromEntries(new FormData(formElement))),
       });
       if (res.ok) formElement.reset();
+      setReason((!res.ok && !vertical && (await res.json().catch(() => null))?.error) || "");
       setStatus(res.ok ? "sent" : "error");
     } catch {
+      setReason("");
       setStatus("error");
     }
   }
@@ -95,7 +102,13 @@ export function ContactForm({ labels, vertical }: { labels: ContactLabels; verti
   // Спам бот илрүүлэх нууц талбар — хүнд харагдахгүй, бөглөгдвөл сервер зурвасыг хадгалахгүй
   const honeypot = <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />;
   const statusText =
-    status === "sent" ? labels.sent : status === "error" ? labels.error : null;
+    status === "sent" ? labels.sent : status === "error" ? reason || labels.error : null;
+  // Шинэ цонхонд — бичсэн зурвас нь алга болохгүй
+  const policy = (className: string) => (
+    <a href="/privacy" target="_blank" className={cn("text-primary underline", className)}>
+      {labels.privacy}
+    </a>
+  );
 
   if (vertical) {
     return (
@@ -110,10 +123,18 @@ export function ContactForm({ labels, vertical }: { labels: ContactLabels; verti
           ))}
         </div>
         <div className="flex shrink-0 flex-row gap-2">
+          {/* Бодлогын холбоос зөвшөөрлийн доор: утсан дээр баганын тоо цөөн байж талбаруудад өргөн үлдэнэ */}
+          <div className="flex flex-col items-center gap-3">
+            <ConsentCheck className="flex-col items-center">
+              <span className="mgl-v max-h-92">{labels.consent}</span>
+            </ConsentCheck>
+            {policy("mgl-v text-sm")}
+          </div>
           <button
             type="submit"
             disabled={status === "sending"}
-            className="mgl-v rounded-md bg-primary px-3 py-6 text-base text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            // Tailwind-ийн py нь босоо бичигт товчны өргөн талын зай
+            className="mgl-v rounded-md bg-primary px-6 py-3 text-base text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {status === "sending" ? labels.sending : labels.submit}
           </button>
@@ -134,6 +155,9 @@ export function ContactForm({ labels, vertical }: { labels: ContactLabels; verti
           {field.control}
         </div>
       ))}
+      <ConsentCheck>
+        {labels.consent} {policy("")}
+      </ConsentCheck>
       <button
         type="submit"
         disabled={status === "sending"}

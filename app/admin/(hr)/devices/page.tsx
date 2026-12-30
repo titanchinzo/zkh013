@@ -11,10 +11,11 @@ type DeviceRow = {
   userId: string;
   email: string;
   rank: string;
-  name: string;
+  // Хүчингүй болсон төхөөрөмжийн мэдээлэл устдаг: нэр нь алба хаагчийн бүртгэлээс ирнэ (бүртгэлгүй бол байхгүй), загвар нь байхгүй
+  name?: string;
   position: string;
   phone?: string;
-  label: string;
+  label?: string;
   // Утас эсвэл компьютер — хүн бүр нэг утас, нэг компьютертэй байж болно (хуучин бичлэгт байхгүй — утас)
   kind?: "phone" | "computer";
   status: "pending" | "approved" | "rejected" | "revoked";
@@ -26,6 +27,8 @@ type DeviceRow = {
   appLock?: boolean;
   // Android аппын хувилбар — суулгаагүй бол байхгүй
   apk?: number;
+  // Нууцлалын бодлогыг зөвшөөрсөн цаг
+  consentAt?: string | null;
 };
 type Person = {
   _id: string;
@@ -41,11 +44,13 @@ type Data = { pending: DeviceRow[]; approved: DeviceRow[]; history: DeviceRow[];
 
 const isComputer = (d: { kind?: string }) => d.kind === "computer";
 // Компьютерийн апп мэдэгдлээ Web Push-оор биш, сервертэй байнгын холболтоор авдаг
-const desktopApp = (d: { label: string }) => d.label.includes("Компьютерийн апп");
+const desktopApp = (d: { label?: string }) => Boolean(d.label?.includes("Компьютерийн апп"));
+const nameOf = (d: DeviceRow) => (d.name ? personnelLabel({ rank: d.rank, name: d.name }) : "Бүртгэлгүй хүн");
 
 const smallButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border-border text-foreground";
 const dangerButton = "px-3 py-1.5 text-xs font-semibold rounded-md border border-red-400/40 text-red-400";
 const fmt = (d?: string) => (d ? new Date(d).toLocaleString("mn-MN") : "—");
+const fmtDay = (d: string) => new Date(d).toLocaleDateString("mn-MN");
 
 export default function DevicesPage() {
   const [data, setData] = useState<Data | null>(null);
@@ -78,7 +83,12 @@ export default function DevicesPage() {
 
   function revoke(d: DeviceRow) {
     const what = isComputer(d) ? "компьютерийг" : "утсыг";
-    if (!confirm(`${d.name}-ийн ${what} (${d.label}) хүчингүй болгох уу? Тэнд зарлан мэдээлэл, чат очихгүй болно.`)) return;
+    if (
+      !confirm(
+        `${nameOf(d)}-ийн ${what} (${d.label}) хүчингүй болгох уу? Тэнд зарлан мэдээлэл, чат очихгүй болж, төхөөрөмжийн мэдээлэл серверээс бүр мөсөн устна.`
+      )
+    )
+      return;
     const signOut = confirm("Утсаа гээсэн бол: тэр хүнийг сайтын бүх нэвтрэлтээс мөн гаргах уу?");
     decide(d._id, { action: "revoke", signOut });
   }
@@ -93,7 +103,7 @@ export default function DevicesPage() {
           Аппыг утсандаа суулгасан хүн урилгагүйгээр энд хүсэлт илгээнэ — хүний нөөцөд урьдчилж бүртгэсэн бол
           утасны дугаар, нэрээр нь таарах бүртгэлийг санал болгоно, үгүй бол шинээр бүртгэнэ. Зөвшөөрмөгц тэр хүний
           апп нээгдэнэ. Хүн бүр нэг л утастай — шинэ утсыг зөвшөөрөхөд хуучин утас нь автоматаар хүчингүй болно.
-          Гээсэн утсыг доороос хүчингүй болгоно.
+          Гээсэн утсыг доороос хүчингүй болгоно — төхөөрөмжийн мэдээлэл нь тэр дороо устна.
         </p>
       </div>
 
@@ -135,6 +145,7 @@ export default function DevicesPage() {
                   <th className="text-left px-4 py-2.5 text-muted-foreground font-semibold">Утас</th>
                   <th className="text-left px-4 py-2.5 text-muted-foreground font-semibold">Мэдэгдэл</th>
                   <th className="text-left px-4 py-2.5 text-muted-foreground font-semibold">Түгжээ</th>
+                  <th className="text-left px-4 py-2.5 text-muted-foreground font-semibold">Зөвшөөрөл</th>
                   <th className="text-left px-4 py-2.5 text-muted-foreground font-semibold">Сүүлд нээсэн</th>
                   <th />
                 </tr>
@@ -143,7 +154,7 @@ export default function DevicesPage() {
                 {data.approved.map((d) => (
                   <tr key={d._id} className="border-t border-border">
                     <td className="px-4 py-2.5 text-foreground">
-                      {personnelLabel(d)}
+                      {nameOf(d)}
                       <div className="text-xs text-muted-foreground">{d.email}</div>
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">
@@ -175,6 +186,17 @@ export default function DevicesPage() {
                         </span>
                       )}
                     </td>
+                    <td className="px-4 py-2.5">
+                      {d.consentAt ? (
+                        <span className="text-primary" title="Нууцлалын бодлоготой танилцаж, зөвшөөрсөн огноо">
+                          {fmtDay(d.consentAt)}
+                        </span>
+                      ) : (
+                        <span className="text-yellow-400" title="Нууцлалын бодлогыг зөвшөөрөх хүсэлт аппын «Нүүр» хэсэгт нь харагдаж байгаа">
+                          Өгөөгүй
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{fmt(d.lastSeenAt)}</td>
                     <td className="px-4 py-2.5 text-right">
                       <button onClick={() => revoke(d)} className={dangerButton}>
@@ -195,7 +217,7 @@ export default function DevicesPage() {
           <ul className="text-sm text-muted-foreground space-y-1">
             {data.history.map((d) => (
               <li key={d._id}>
-                {fmt(d.decidedAt)} — {personnelLabel(d)} ({d.label}):{" "}
+                {fmt(d.decidedAt)} — {nameOf(d)} ({d.label || (isComputer(d) ? "Компьютер" : "Утас")}):{" "}
                 {d.status === "rejected" ? "татгалзсан" : "хүчингүй болгосон"}
               </li>
             ))}
@@ -217,14 +239,14 @@ function PendingRequest({
   groups: string[];
   onDecide: (body: Record<string, unknown>) => void;
 }) {
-  const match = suggestPerson(device, personnel);
+  const match = suggestPerson({ ...device, name: device.name ?? "" }, personnel);
   const [personnelId, setPersonnelId] = useState(match?.person._id ?? "new");
   const choices = personnel.filter((p) => !p.userId || p.userId === device.userId);
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
-        <p className="font-bold text-foreground">{personnelLabel(device)}</p>
+        <p className="font-bold text-foreground">{nameOf(device)}</p>
         <p className="text-sm text-muted-foreground">
           {[device.position, formatPhone(device.phone), device.email].filter(Boolean).join(" · ")}
         </p>

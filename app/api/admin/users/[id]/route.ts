@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { connectToDatabase } from "@/lib/mongodb";
+import BusWatch from "@/lib/models/BusWatch";
+import Consent from "@/lib/models/Consent";
 import Personnel from "@/lib/models/Personnel";
 import { logActivity } from "@/lib/activity-server";
 import { revokeDevices as revokeWhere } from "@/lib/device-decision";
@@ -12,10 +14,10 @@ async function guard(params: Promise<{ id: string }>) {
   return !g.error && g.target.id === g.me.userId ? refuse("Өөрийгөө хааж, устгах боломжгүй", 400) : g;
 }
 
-/** Тэр хүний утсан дээрх аппыг хаана — хаагдсан, устгагдсан хүнд зарлан мэдээлэл очихгүй */
+/** Тэр хүний утсан дээрх аппыг хаана — хаагдсан, устгагдсан хүнд зарлан мэдээлэл очихгүй. Татгалзсан хүсэлтийнх нь мэдээлэл ч устна */
 async function revokeDevices(userId: string, decidedBy: string) {
   await connectToDatabase();
-  await revokeWhere({ userId, status: { $in: ["pending", "approved"] } }, { decidedBy, decidedAt: new Date() });
+  await revokeWhere({ userId, status: { $ne: "revoked" } }, { decidedBy, decidedAt: new Date() });
 }
 
 /** Хаах / нээх. body: { action: "ban" | "unban" } — хаагдсан хүн нэвтэрч чадахгүй, бүх нэвтрэлт нь дуусна */
@@ -36,7 +38,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return NextResponse.json({ ok: true });
 }
 
-/** Устгах — алба хаагчийн бүртгэл (ирц, хуваарь) үлдэж, зөвхөн хэрэглэгчтэй холбоос нь салгагдана */
+/**
+ * Устгах — алба хаагчийн бүртгэл (ирц, хуваарь) үлдэж, зөвхөн хэрэглэгчтэй холбоос нь салгагдана; өгсөн зөвшөөрөл,
+ * автобусны сонгосон буудал нь хамт устна
+ */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard(params);
   if (g.error) return g.error;
@@ -44,6 +49,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   await client.users.deleteUser(g.target.id);
   await revokeDevices(g.target.id, g.me.userId);
   await Personnel.updateMany({ userId: g.target.id }, { $unset: { userId: 1 } });
+  await Promise.all([Consent, BusWatch].map((model) => model.deleteMany({ userId: g.target.id })));
   await logActivity(g.me, "users.delete", g.target.label, `Эрх: ${roleName(g.target.role)}`);
   return NextResponse.json({ ok: true });
 }

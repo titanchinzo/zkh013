@@ -17,6 +17,7 @@ import { ensureGroups } from "@/lib/personnel-groups";
 import { deleteChatFilesOf } from "@/lib/chat-files";
 import { rememberConversations } from "@/lib/chat-access";
 import ChatPermit from "@/lib/models/ChatPermit";
+import BusWatch from "@/lib/models/BusWatch";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -66,8 +67,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 /**
  * Алба хаагчийг бүр мөсөн устгана: ирц, харуулын хуваарийн бүх өдрөөс хасаж, профайл зургийг нь устгана. Апп-д
- * холбогдсон бол утсыг нь хүчингүй болгож (дахин бүртгүүлэхэд хүний нөөц зөвшөөрнө), түүнд ирсэн чатын зурвасыг
- * устгана. Түүний илгээсэн болон түүний бүртгэлтэй холбохоор илгээсэн хүлээгдэж буй урилгыг цуцална.
+ * холбогдсон бол утсыг нь хүчингүй болгож (дахин бүртгүүлэхэд хүний нөөц зөвшөөрнө), түүнд ирсэн чатын зурвас,
+ * автобусны сонгосон буудлыг нь устгана. Түүний илгээсэн болон түүний бүртгэлтэй холбохоор илгээсэн хүлээгдэж буй урилгыг цуцална.
  * Сайтын бүртгэл (Clerk) нь үлдэнэ — түүнийг админ «Хэрэглэгчид» хэсгээс устгана.
  */
 export async function DELETE(_req: NextRequest, { params }: Params) {
@@ -86,10 +87,12 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     { $pull: { guard: person._id, watch: person._id, reminded: person._id, attendance: { personnel: person._id } } }
   );
   if (userId) {
-    await revokeDevices({ userId, status: { $in: ["approved", "pending"] } }, { decidedBy: me.userId, decidedAt: new Date() });
+    // Татгалзсан хүсэлтийг ч: мэдээлэл нь төхөөрөмжтэй хамт устна
+    await revokeDevices({ userId, status: { $ne: "revoked" } }, { decidedBy: me.userId, decidedAt: new Date() });
     await ChatMessage.deleteMany({ recipient: userId });
     await ChatDeletion.deleteMany({ recipient: userId });
     await ChatPermit.deleteMany({ $or: [{ a: userId }, { b: userId }] });
+    await BusWatch.deleteMany({ userId });
     // Түүний илгээсэн, түүнд ирсэн чатын файлууд (серверийн хувийн хавтсаас)
     await deleteChatFilesOf(userId);
   }

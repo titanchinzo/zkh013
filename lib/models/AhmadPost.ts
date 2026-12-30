@@ -16,6 +16,9 @@ const AhmadPostSchema = new Schema(
     publishedAt: { type: Date },
     // Зүрх дарсан хүмүүсийн Clerk userId — нэг хүн нэг удаа
     hearts: { type: [String], default: [] },
+    // Нэр, дурсамж, зургаа нийтэд харуулахыг зөвшөөрөхдөө танилцсан нууцлалын бодлогын хувилбар (lib/privacy.ts); энэ алхам
+    // гарахаас өмнөх постод байхгүй. Зөвшөөрсөн цаг — createdAt
+    consent: { type: String },
   },
   { timestamps: true }
 );

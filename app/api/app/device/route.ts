@@ -14,10 +14,12 @@ import {
   setDeviceCookie,
   type DeviceKind,
 } from "@/lib/device";
+import { recordConsent } from "@/lib/consent";
 import { notifyDeviceRequest } from "@/lib/device-notify";
 import { pendingRedAlert } from "@/lib/alerts";
 import { parsePersonnel } from "@/lib/hr";
 import { trustOf } from "@/lib/invite";
+import { consentError } from "@/lib/privacy";
 import { isHrRole, resolveRole } from "@/lib/roles";
 import { revokeDevices } from "@/lib/device-decision";
 
@@ -135,13 +137,16 @@ export async function GET(req: NextRequest) {
 
 /**
  * Энэ утсыг (компьютерийг) бүртгүүлнэ. Нэвтэрсэн (и-мэйлээ баталгаажуулсан) хүн л илгээнэ. body: { rank, name,
- * position, phone } — хүний нөөцөд бүртгэлтэй хүн хоосон ({}) илгээвэл бүртгэлийнх нь мэдээллээр.
+ * position, phone, consent } — хүний нөөцөд бүртгэлтэй хүн нэргүй ({ consent }) илгээвэл бүртгэлийнх нь мэдээллээр.
+ * consent — танилцсан нууцлалын бодлогын хувилбар: зөвшөөрөлгүйгээр юу ч хадгалахгүй.
  * Урилгаар орж ирсэн хүний анхны утас, админ/хүний нөөцийн компьютер шууд идэвхжинэ, бусдыг хүний нөөц зөвшөөрнө.
  */
 export async function POST(req: NextRequest) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Эхлээд нэвтэрнэ үү" }, { status: 401 });
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const refused = consentError(body?.consent);
+  if (refused) return NextResponse.json({ error: refused }, { status: 400 });
   const known = body?.name === undefined ? await profileOf(user) : null;
   const parsed = known ? ({ ok: true, value: known.profile } as const) : parsePersonnel(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -152,6 +157,7 @@ export async function POST(req: NextRequest) {
   }
 
   await connectToDatabase();
+  await recordConsent(user.id, "register");
   const ua = req.headers.get("user-agent");
   const kind = deviceKind(ua);
   const direct = await directTrust(user, kind);

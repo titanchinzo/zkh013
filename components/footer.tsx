@@ -19,6 +19,7 @@ const FOOTER_LINKS = [
   { href: "/#training", label: "Сургалт" },
   { href: "/#contact", label: "Холбоо барих" },
   { href: "/download", label: "Апп татах" },
+  { href: "/privacy", label: "Нууцлалын бодлого" },
 ];
 
 export async function Footer() {
