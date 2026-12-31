@@ -6,6 +6,7 @@ import { SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { MGL_FONT_URL } from "@/lib/mgl/shared";
 import { getScript } from "@/lib/mgl/server";
 import { IN_APP_SCRIPT } from "@/lib/in-app";
+import { Chatbot } from "@/components/chatbot";
 import { SiteFestive } from "@/components/festive/decor";
 import { getFestiveSettings } from "@/lib/festive-settings";
 import { FestiveProvider } from "@/lib/use-festive";
@@ -84,6 +85,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             {children}
             {/* Баярын өдрүүдэд (lib/festive.ts) сайтын бүх хуудсанд цас, дэлбээ, бөмбөлөг г.м болон баярын дуу */}
             <SiteFestive />
+            {/* «Асуух» — зочны асуултад хариулах чатбот (нийтийн хуудсуудад) */}
+            <Chatbot />
           </FestiveProvider>
         </body>
       </html>

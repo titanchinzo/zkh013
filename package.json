@@ -11,6 +11,7 @@
     "mgl:check": "node scripts/mgl-sync.mjs --check"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@clerk/nextjs": "^7.9.1",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.0.3",

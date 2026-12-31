@@ -10,6 +10,7 @@ export const ACTIVITY_AREAS = {
   training: "Сургалт",
   ahmad: "Дурсамж",
   messages: "Ирсэн зурвас",
+  chatbot: "Чатбот",
   users: "Хэрэглэгч, эрх",
   holidays: "Баяр, дуу",
   alerts: "Зарлан мэдээлэл",
@@ -44,6 +45,12 @@ export const ACTIVITIES = {
   "messages.read": entry("Зурвасыг уншсан болгосон", "edit"),
   "messages.unread": entry("Зурвасыг уншаагүй болгосон", "edit"),
   "messages.delete": entry("Зурвас устгасан", "delete"),
+
+  "chatbot.create": entry("Чатботын хариулт нэмсэн", "add"),
+  "chatbot.edit": entry("Чатботын хариултыг зассан", "edit"),
+  "chatbot.settings": entry("Чатботын хиймэл оюуны тохиргоог өөрчилсөн", "edit"),
+  "chatbot.dismiss": entry("Чатботын хариултгүй асуултыг хассан", "stop"),
+  "chatbot.delete": entry("Чатботын хариулт устгасан", "delete"),
 
   "users.create": entry("Хэрэглэгч нэмсэн", "add"),
   "users.invite": entry("Урилга илгээсэн", "add"),
