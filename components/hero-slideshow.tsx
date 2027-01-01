@@ -75,7 +75,7 @@ export function HeroSlideshow({ slides, newsLabel = "МЭДЭЭ", vertical = fal
       {slides.length > 1 && (
         <div
           className={cn(
-            "absolute bottom-8 left-1/2 z-30 flex w-full -translate-x-1/2 flex-col items-center gap-3 px-4 max-sm:px-18", // утсанд баруун доод буланд чатбот, дууны товч
+            "absolute bottom-8 left-1/2 z-30 flex w-full -translate-x-1/2 flex-col items-center gap-3 px-4 max-sm:px-22", // утсанд баруун доод буланд чатбот, дууны товч
             scene && "md:max-lg:bottom-[calc(var(--scene)+0.75rem)] lg:bottom-4 lg:w-fit lg:gap-2 lg:rounded-xl lg:bg-black/65 lg:py-2.5"
           )}
         >

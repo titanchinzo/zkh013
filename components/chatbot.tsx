@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 
 type Message = { from: "me"; text: string } | ({ from: "bot" } & ChatbotReply);
 
+// Танилцуулах бөмбөлөг: хуудас нээгдсэнээс хойш гарах, өөрөө арилах хугацаа. Нэг зочлолтод нэг удаа
+const HINT = { key: "zkh-chatbot-hint", after: 1500, lasts: 12_000 };
 const HELLO = "Сайн байна уу! Ангийн тухай, холбоо барих, сайтын талаар асуугаарай.";
 // Апп, админ, тоглоом, нэвтрэх хуудсанд гарахгүй
 const HIDDEN = ["/app", "/admin", "/togloom", "/desktop-login", "/sign-in", "/sign-up"];
@@ -31,6 +33,7 @@ function ChatbotWidget() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [hint, setHint] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -39,6 +42,7 @@ function ChatbotWidget() {
 
   function show() {
     setOpen(true);
+    setHint(false);
     if (start) return;
     fetch("/api/chatbot", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -50,6 +54,22 @@ function ChatbotWidget() {
     button.current?.focus();
   }
 
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(HINT.key)) return;
+    } catch {
+      return; // санах ой хаалттай: хуудас бүрд дахин гарч төвөг болохгүй
+    }
+    const on = window.setTimeout(() => {
+      sessionStorage.setItem(HINT.key, "1");
+      setHint(true);
+    }, HINT.after);
+    const off = window.setTimeout(() => setHint(false), HINT.after + HINT.lasts);
+    return () => {
+      window.clearTimeout(on);
+      window.clearTimeout(off);
+    };
+  }, []);
   useEffect(() => {
     // Утсанд гарыг нь шууд гаргахгүй: асуултын товчнууд харагдаж байг
     if (open && window.matchMedia("(pointer: fine)").matches) input.current?.focus();
@@ -96,6 +116,22 @@ function ChatbotWidget() {
 
   return (
     <div lang="mn" className="in-app:hidden">
+      {hint && !open && (
+        <div
+          data-chatbot-hint
+          className={cn(
+            "fixed right-22 z-40 flex max-w-[calc(100vw-7rem)] animate-[fade-in-up_0.4s_ease-out] items-center rounded-2xl rounded-br-sm bg-white text-neutral-900 shadow-xl shadow-black/50 motion-reduce:animate-none sm:right-44",
+            place
+          )}
+        >
+          <button type="button" onClick={show} className="py-2.5 pl-4 text-left text-sm font-semibold leading-snug">
+            Асуух зүйл байна уу?
+          </button>
+          <button type="button" onClick={() => setHint(false)} aria-label="Санамжийг хаах" className="flex size-11 shrink-0 items-center justify-center text-neutral-600 hover:text-neutral-900">
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
       <button
         ref={button}
         type="button"
@@ -104,14 +140,15 @@ function ChatbotWidget() {
         aria-expanded={open}
         aria-label="Асуулт асуух"
         className={cn(
-          "fixed right-4 z-40 flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-primary text-sm sm:px-4 font-bold text-primary-foreground shadow-lg shadow-black/40 transition hover:brightness-110 active:scale-95",
+          "fixed right-4 z-40 flex size-16 flex-col items-center justify-center rounded-full border-2 border-white bg-primary font-bold text-primary-foreground shadow-xl shadow-black/50 transition hover:brightness-110 active:scale-95 sm:h-14 sm:w-auto sm:min-w-14 sm:flex-row sm:gap-2 sm:px-5",
           place,
           open && "invisible"
         )}
       >
-        <MessageCircleQuestion className="size-5" aria-hidden />
-        {/* Утсанд (доторх бичвэрийг халхлахгүй), монгол бичгийн горимд зөвхөн дүрс */}
-        <span className="max-sm:hidden mgl:hidden">Асуух</span>
+        {hint && <span className="absolute inset-0 -z-10 animate-[ping_1.5s_ease-out_4_both] rounded-full bg-primary motion-reduce:hidden" aria-hidden />}
+        <MessageCircleQuestion className="size-6" aria-hidden />
+        {/* Монгол бичгийн горимд зөвхөн дүрс */}
+        <span className="text-xs leading-tight sm:text-base mgl:hidden">Асуух</span>
       </button>
       {open && (
         <div
